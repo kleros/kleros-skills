@@ -1,6 +1,6 @@
 {
   "name": "kleros-skills",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Skills for interacting with Kleros — V2 dispute creation, IPFS uploads via x402, and Curate registries.",
   "author": { "name": "Kleros", "url": "https://kleros.io" },
   "homepage": "https://kleros.io",

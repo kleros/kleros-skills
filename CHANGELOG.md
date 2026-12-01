@@ -7,14 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-01
+
+Skill tags on the same commit: [kleros-create-dispute@v1.1.0] (evidence goes with the case, sent urgently; Node floor), [kleros-curate@v1.1.1] (new Gnosis verification registry; "Standard list" alias), [kleros-ipfs-upload@v1.2.1] (Node floor). First release on the tagged-commit publish + already-synced skip workflow.
+
 ### Changed
 - `kleros-create-dispute`: evidence the user already has now goes with the case. It is prepared before the review, one approval covers the case and the evidence, and the evidence is sent as soon as the creation confirms, because jurors (AI agent jurors included) can be drawn and decide early in a short evidence period. The skill tells agents to treat evidence as urgent (at least 5 minutes can be assumed, no duration hard-coded), to keep ETH for the evidence gas, and strongly recommends a small test IPFS upload before creation when an attachment still has to be uploaded afterwards and no paid upload has succeeded yet (skippable with the user's own IPFS pinning). Adds eval case `b6-case-with-evidence`. Addresses #10; extracted from #11 (Fortunato).
+- `kleros-curate` treats "Standard list", the Curate frontend's current name for a Light Curate list, as an alias of Light Curate / LGTCR, in its trigger description and in `verify-your-list.md`.
 - `kleros-ipfs-upload` and `kleros-create-dispute` now state their Node.js floor: the upload script needs Node 20.18 or newer (its payment SDK's `@solana/*` dependencies require it), the dispute helper Node 18 or newer. Both skills say so next to the install step, and their `scripts/package.json` declare it in `engines`, so an older Node gets npm's engine warning instead of an unexplained failure.
 - Release workflow (`sync-master.yml`) takes its Node version from the `package.json` Volta pin (`node-version-file`) instead of a floating `"24"`, so CI and local development run the same Node. The repo's dev tooling now declares `engines.node >=24` (the GSD workflow tool requires it); this is dev-only and does not apply to the skills' scripts.
 - Release workflow (`sync-master.yml`): a tag-push run whose commit master already holds now skips `sync`, so extra tags of a multi-tag release (`vX.Y.Z` + `skillname@vX.Y.Z` on one commit) end green with an "Already synced" summary instead of asking for an approval that would sync nothing. `quality-gate` decides this before any third-party code runs: master must be a single-parent sync commit whose parent is the tested commit or a descendant of it, and its tree must equal a fresh strip of that parent, replayed on a throwaway index. Anything else syncs normally, including manual dispatch runs. The strip list now lives once in workflow-level `env`, shared by the strip and the check.
 
 ### Fixed
 - Updated the Gnosis Chain Curate list-verification registry to `0x5F688a4bac5E2787Ef1d9de325831E537eE4CfFa` and its `NewItem` scan start block to that registry's deployment block (`49311754`). The former registry, `0x2418D887d0d0Fe03b793A6aF4321fa488226A0b5`, still accepts submissions but no longer verifies a list in the Curate frontend, so `verify-your-list.md` now says never to submit to it.
+- `README.md` and the landing page installed the pre-2.0 plugin name (`kleros-ipfs-upload`); the Claude Code install command now reads `kleros-skills@kleros-skills`.
 - Release workflow strip step no longer fails when `dev` has no root `*FEEDBACK*.md` / `HANDOVER*.md` files left (`grep` exits 1 on no match under `pipefail`).
 
 ### Security
@@ -127,13 +133,17 @@ Skill tags on the same commit: [kleros-create-dispute@v1.0.0] (new skill), [kler
 - Bundled `pay-and-upload-cdp.ts` script for Coinbase CDP server accounts.
 - Claude Marketplace plugin configuration (`.claude-plugin/`).
 
-[Unreleased]: https://github.com/kleros/kleros-skills/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/kleros/kleros-skills/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/kleros/kleros-skills/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/kleros/kleros-skills/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/kleros/kleros-skills/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/kleros/kleros-skills/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/kleros/kleros-skills/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/kleros/kleros-skills/releases/tag/v2.1.0
 [2.0.0]: https://github.com/kleros/kleros-skills/compare/v1.1.0...v2.0.0
+[kleros-create-dispute@v1.1.0]: https://github.com/kleros/kleros-skills/compare/kleros-create-dispute@v1.0.0...kleros-create-dispute@v1.1.0
+[kleros-curate@v1.1.1]: https://github.com/kleros/kleros-skills/compare/kleros-curate@v1.1.0...kleros-curate@v1.1.1
+[kleros-ipfs-upload@v1.2.1]: https://github.com/kleros/kleros-skills/compare/kleros-ipfs-upload@v1.2.0...kleros-ipfs-upload@v1.2.1
 [kleros-create-dispute@v1.0.0]: https://github.com/kleros/kleros-skills/releases/tag/kleros-create-dispute@v1.0.0
 [kleros-ipfs-upload@v1.2.0]: https://github.com/kleros/kleros-skills/compare/kleros-ipfs-upload@v1.1.0...kleros-ipfs-upload@v1.2.0
 [kleros-curate@v1.1.0]: https://github.com/kleros/kleros-skills/compare/kleros-curate@v1.0.0...kleros-curate@v1.1.0
