@@ -66,11 +66,12 @@ live (the helper warns once the case has left the `evidence` period).
 eats into that window, so surface it first:
 - the sending wallet keeps enough ETH on the case's network for the `submitEvidence`
   gas after paying the arbitration fee;
+- if the attachment will be uploaded via x402, the paying wallet holds a small amount
+  of USDC on Base (no Base ETH needed);
 - if an attachment still has to be uploaded after creation and no paid upload has
   succeeded this session (a rehearsal that reuses a policy CID skips step 2's
   upload), strongly recommend a small approved test upload through
-  [kleros-ipfs-upload](../kleros-ipfs-upload/SKILL.md) first: it pays in USDC on Base
-  (no Base ETH needed). A user with their own IPFS pinning can skip it; their
+  [kleros-ipfs-upload](../kleros-ipfs-upload/SKILL.md) first. A user with their own IPFS pinning can skip it; their
   `/ipfs/<CID>` must still resolve through the Kleros gateway.
 
 1. Read [references/case-format.md](references/case-format.md). Stop if the

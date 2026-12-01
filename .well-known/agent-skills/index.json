@@ -27,7 +27,7 @@
       "type": "skill-md",
       "description": "Create a standalone Kleros V2 dispute on Arbitrum One or Arbitrum Sepolia, then prepare evidence for it — policy upload, validation, deployment preflight, live fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-create-dispute/SKILL.md",
-      "digest": "sha256:e3fbeab5d5655745a8c6269f56f7e43d61fe56e7e195fc307519cc11d16a232f"
+      "digest": "sha256:ab8f2ef895a974fbb808b3dae67ecb76275e1e2b12b23d621a279ebd439da4af"
     },
     {
       "name": "openclaw-skill",
