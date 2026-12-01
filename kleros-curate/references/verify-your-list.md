@@ -6,6 +6,8 @@ become visible and verified in the Curate frontend. The verification registries 
 networks are `LightGeneralizedTCR`, so this is a narrow overlay on the standard Light Curate submission
 workflow, not a separate contract flavor.
 
+The Curate frontend labels Light Curate lists "Standard" lists: a "Standard list" is an LGTCR.
+
 List verification is recommended for public registries. Skip it only when the registry is intentionally
 private or stealth.
 
