@@ -42,8 +42,37 @@ Dispute progress:
 - [ ] 5. preflight re-run within the 5-minute quote TTL, fee unchanged
 - [ ] 6. Exactly the prepared to/value/data sent from the user's wallet
 - [ ] 7. receipt → dispute ID, case URL, evidence group reported
-- [ ] 8. Evidence: upload → evidence → approval → send → receipt --dispute → visible on Court
+- [ ] 8. Evidence, if any (prepared before 4, approved with the case): evidence → send at once → receipt --dispute → visible on Court
 ```
+
+**Evidence goes with the case.** If the user has evidence for the case, prepare it
+before step 4 (attachment uploaded, JSON drafted: see "Evidence after dispute
+creation"), show it with the review (its exact name, description and any `fileURI`)
+and ask one question that names both ("Approve creating this case and then submitting
+this evidence?"), even before a wallet is connected; that one approval covers both.
+As soon as `receipt` returns, run
+`evidence --evidence EV --rpc-url RPC --creation-tx <hash>` and send it without asking
+again, unless it blocks or renders anything other than what was approved: jurors can
+be drawn and vote while it waits. With no evidence, skip this.
+
+**Evidence is urgent once the case exists.** The evidence period starts when the
+creation transaction confirms and can be short; jurors, including AI agent jurors,
+may be drawn and decide on whatever evidence is on-chain by then. Plan to send
+evidence within minutes of creation: you can reasonably count on at least 5, not on
+the whole period. Do not hard-code a duration; if you need the actual one, read it
+live (the helper warns once the case has left the `evidence` period).
+
+**Check the evidence path before step 6.** Anything that can fail after creation
+eats into that window, so surface it first:
+- the sending wallet keeps enough ETH on the case's network for the `submitEvidence`
+  gas after paying the arbitration fee;
+- if the attachment will be uploaded via x402, the paying wallet holds a small amount
+  of USDC on Base (no Base ETH needed);
+- if an attachment still has to be uploaded after creation and no paid upload has
+  succeeded this session (a rehearsal that reuses a policy CID skips step 2's
+  upload), strongly recommend a small approved test upload through
+  [kleros-ipfs-upload](../kleros-ipfs-upload/SKILL.md) first. A user with their own IPFS pinning can skip it; their
+  `/ipfs/<CID>` must still resolve through the Kleros gateway.
 
 1. Read [references/case-format.md](references/case-format.md). Stop if the
    question, policy criteria or ruling boundaries are ambiguous; never guess facts.
@@ -64,8 +93,8 @@ Dispute progress:
    and `data` that `prepare` printed. Never edit calldata, change `value`, or build
    the transaction yourself.
 7. After confirmation, `receipt --tx <hash>` → report tx, dispute ID, case URL,
-   evidence group. Creating a dispute does not submit evidence — see below; it is
-   due during the `evidence` period.
+   evidence group. Creating a dispute does not submit evidence — see below; send it
+   right away, not at the end of the `evidence` period.
 
 **Fee.** `value` must equal the quoted `arbitrationCost` — never pad or round it.
 Kleros Core reverts below the cost; any excess buys extra juror votes
@@ -124,7 +153,8 @@ Terms: **dispute ID** = the Court case number (`arbitratorDisputeID`, in the cas
 URL); **evidence group** = the resolver's `_externalDisputeID`, which keys evidence.
 
 Creating a dispute does not submit evidence. Evidence is optional to the
-protocol, but jurors usually cannot evaluate a case without it. Once the
+protocol, but jurors usually cannot evaluate a case without it. If the user already
+has it, do steps 2-3 before the case review (see Flow); the rest follows once the
 creation transaction has confirmed:
 
 1. Report the new dispute ID and ask whether evidence should be submitted, unless
@@ -145,9 +175,11 @@ creation transaction has confirmed:
 ```
 
 4. Run `evidence --creation-tx <hash>` (or `--dispute <id>`), show what it
-   rendered, obtain explicit approval, and send exactly the transaction it
-   printed. Submit during the `evidence` period; the helper warns once the case
-   has moved on, and a late submission needs its own specific approval.
+   rendered, obtain explicit approval (already given if the case review named this
+   evidence), and send exactly the transaction it printed. Submit as early in the
+   `evidence` period as you can; the helper warns once the case has moved on: show the warning
+   and, unless this evidence was approved with the case, get specific approval for a
+   late submission.
 5. Verify three separate outcomes and never collapse them into one:
    - the transaction **confirmed**;
    - the `Evidence` event carries the group that case indexes —

@@ -1143,7 +1143,7 @@ async function prepareEvidence(
       decodedArguments: { externalDisputeID: evidenceGroupId, evidence: evidenceJson },
     },
     warnings,
-    nextStep: `Review the rendered name, description, and fileURI. A separate explicit approval is required before any signature or broadcast. Once it confirms, run \`receipt --tx <evidence hash> --dispute ${disputeId}\` to prove the Evidence event carries evidence group ${evidenceGroupId}, then reload the case Evidence tab — a confirmed transaction is not yet visible evidence.`,
+    nextStep: `Review the rendered name, description, and fileURI. Explicit approval is required before any signature or broadcast; an approval given with the case counts only if it named this same evidence. Once it confirms, run \`receipt --tx <evidence hash> --dispute ${disputeId}\` to prove the Evidence event carries evidence group ${evidenceGroupId}, then reload the case Evidence tab — a confirmed transaction is not yet visible evidence.`,
   };
 }
 
