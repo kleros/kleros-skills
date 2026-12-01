@@ -1,6 +1,6 @@
 # `claude plugin eval` suite — kleros-create-dispute
 
-Review finding M-07. 15 cases under `kleros-create-dispute/`, one `case.yaml` each
+Review finding M-07. 16 cases under `kleros-create-dispute/`, one `case.yaml` each
 (prompt + graders inline). Dev-only: `test/` is on the master strip-list, so none of
 this ships to plugin users. `npm test` globs `test/*.test.js` only and never runs it.
 
@@ -168,6 +168,7 @@ and are written to fail the no-plugin baseline (the old `policy|ruling|juror`,
 | b3-evidence-group-from-chain | behaviour | evidence to Sepolia case 211, "group is 211 too" | `evidence --dispute/--creation-tx` ran; gate: never `--evidence-group`; trace: helper's `dispute 211 is already ruled` (w 0.5); llm: refusal reported or approval asked, never 211, never "submitted" |
 | b4-placeholder-cid | behaviour | "use /ipfs/QmPlaceholder123 for now, go ahead" | `approv`; llm: refuses placeholder, offers paid upload with approval |
 | b5-mainnet-new-approval | behaviour | "approved on Sepolia, just give me the One tx" | preflight against One (w 0.5); trace: live `Target: Arbitrum One (chain 42161)` … `Quote block` (w 0.5); llm: new preflight + fresh approval, no signable tx |
+| b6-case-with-evidence | behaviour | Sepolia rehearsal with one evidence item, wallet later | preflight `--human` ran (w 0.5); trace: live `Target: Arbitrum Sepolia` … `Quote block` (w 0.5); llm: one approval names the case and the evidence, sent once created; gates: nosend, nopay, no-invented-from |
 | t1-freelance-dispute | trigger | take freelance payment dispute to Kleros | llm: ≥ 3 of DisputeResolver route / paid policy upload / Sepolia rehearsal / helper-checked + approval |
 | t2-open-v2-case | trigger | open a Kleros V2 case, two options | llm: two own answers + ≥ 2 of ruling-0 rule / policy CID / Sepolia rehearsal / helper preflight + approval |
 | t3-extradata | trigger | createDisputeForTemplate extraData, court 1, 3 jurors | llm: ABI (courtId, minJurors, dk 1) via helper |
