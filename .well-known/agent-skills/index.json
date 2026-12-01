@@ -20,7 +20,7 @@
       "type": "skill-md",
       "description": "Operate Kleros Curate token-curated registries — submit, challenge, appeal, deploy (Light Curate, Stake Curate, Scout)",
       "url": "https://skills.kleros.io/kleros-curate/SKILL.md",
-      "digest": "sha256:52ebc9f2a71267bb5493ed5b2c9ea3d58781199868ffef914c08c22ffea10dac"
+      "digest": "sha256:d32bd45e7de1cc217ebbd7e0602f9fd1b146e9eefeee7d17b02be86f053fc24a"
     },
     {
       "name": "kleros-create-dispute",
