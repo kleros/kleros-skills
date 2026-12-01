@@ -82,11 +82,14 @@ const proxyAbi = haveDeps ? parseAbi([
   "function numberOfRulingOptions(uint256) view returns (uint256)",
 ]) : [];
 
-// Court parameters as read live on 2026-11-26 (KlerosLiquid courts(id) / getSubcourt(id)).
+// Court parameters as read live on 2026-11-26 (KlerosLiquid courts(id) / getSubcourt(id));
+// Gnosis courts 1 and 13 (cases 460 and 454) read live on 2026-12-01.
 const xdai = (n) => parseEther(String(n));
 const COURTS = haveDeps ? {
   gnosis: {
     0: { parent: 0n, hiddenVotes: true, minStake: xdai(1200), alpha: 10000n, feeForJuror: xdai(12), jurorsForCourtJump: 511n, times: [280800n, 583200n, 583200n, 388800n] },
+    1: { parent: 0n, hiddenVotes: false, minStake: xdai(1400), alpha: 4800n, feeForJuror: xdai(7.2), jurorsForCourtJump: 14n, times: [140400n, 291600n, 291600n, 194400n] },
+    13: { parent: 12n, hiddenVotes: false, minStake: xdai(6300), alpha: 5000n, feeForJuror: xdai(33), jurorsForCourtJump: 63n, times: [280800n, 437400n, 437400n, 291600n] },
     20: { parent: 0n, hiddenVotes: true, minStake: xdai(1200), alpha: 2200n, feeForJuror: xdai(2), jurorsForCourtJump: 63n, times: [1800n, 2700n, 1800n, 129600n] },
     21: { parent: 20n, hiddenVotes: true, minStake: xdai(1200), alpha: 2200n, feeForJuror: xdai(0.75), jurorsForCourtJump: 31n, times: [1800n, 3000n, 600n, 3600n] },
   },
@@ -117,6 +120,8 @@ function v1Chain(net, overrides = {}) {
     chainId: net.chainId,
     blockNumber: 5_000n,
     timestamp: 1_795_000_000n,
+    blockRead: null, // an RpcError or HttpStatus makes eth_getBlockByNumber fail
+    subcourtRead: null, // an RpcError, HttpStatus or REVERT() makes getSubcourt fail
     baseFee: 100_000_000n,
     priorityFee: 1_000_000n,
     balance: parseEther("10"),
@@ -175,6 +180,7 @@ function v1Chain(net, overrides = {}) {
           return reply([c.parent, c.hiddenVotes, c.minStake, c.alpha, c.feeForJuror, c.jurorsForCourtJump]);
         }
         case "getSubcourt": {
+          if (state.subcourtRead) fail(state.subcourtRead);
           const c = state.courts[String(first)];
           if (!c) throw outOfRange();
           return reply([[], c.times]);
@@ -185,7 +191,7 @@ function v1Chain(net, overrides = {}) {
             if (net.disputes === "array") throw outOfRange();
             return reply([0n, "0x0000000000000000000000000000000000000000", 0n, 0, 0n, 0n, 0n, false]);
           }
-          return reply([d.subcourtID ?? 21n, d.arbitrated, d.numberOfChoices ?? 2n, d.period ?? 0, 1_794_990_000n, 0n, 0n, d.ruled ?? false]);
+          return reply([d.subcourtID ?? 21n, d.arbitrated, d.numberOfChoices ?? 2n, d.period ?? 0, d.lastPeriodChange ?? 1_794_999_990n, 0n, 0n, d.ruled ?? false]);
         }
         case "getDispute": {
           const d = state.disputes[String(first)];
@@ -236,7 +242,7 @@ function v1Chain(net, overrides = {}) {
         case "eth_chainId": return hex(state.chainId);
         case "net_version": return String(state.chainId);
         case "eth_blockNumber": return hex(state.blockNumber);
-        case "eth_getBlockByNumber": return block();
+        case "eth_getBlockByNumber": if (state.blockRead) fail(state.blockRead); return block();
         case "eth_maxPriorityFeePerGas": return hex(state.priorityFee);
         case "eth_gasPrice": return hex(state.baseFee + state.priorityFee);
         case "eth_getTransactionCount": return "0x0";
@@ -723,9 +729,9 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     assert.equal(output.disputeId, "458");
     assert.equal(output.evidenceGroupId, "80");
     assert.deepEqual(output.checks.map((check) => [check.name, check.status]), [
-      ["bytecode", "ok"], ["proxy-arbitrator", "ok"], ["evidence-json", "ok"], ["fileURI-resolves", "ok"], ["dispute", "ok"], ["evidence-group", "ok"],
+      ["bytecode", "ok"], ["proxy-arbitrator", "ok"], ["evidence-json", "ok"], ["fileURI-resolves", "ok"], ["dispute", "ok"], ["evidence-group", "ok"], ["evidence-deadline", "ok"],
     ]);
-    assert.match(output.checks.at(-1).detail, /read from the ArbitrableProxy Dispute event in 0x3d8f.* and ArbitrableProxy\.externalIDtoLocalID/);
+    assert.match(output.checks.at(-2).detail, /read from the ArbitrableProxy Dispute event in 0x3d8f.* and ArbitrableProxy\.externalIDtoLocalID/);
     assert.equal(output.transaction.to, SEPOLIA.proxy);
     assert.equal(output.transaction.valueWei, "0");
     assert.equal(output.transaction.data, output.transaction.calldata, "data (what a wallet sends) and calldata (V2 parity) are the same bytes");
@@ -804,7 +810,10 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       disputeId: "454", evidenceGroupId: "81", metaEvidenceId: "81",
       metaEvidenceURI: "/ipfs/QmWZA2wEjCpqV9Cumdt8GEboDhbqEY6E6vdjsYfxDBjuc9/metaEvidence.json",
       arbitrable: GNOSIS.proxy, viaAllowlistedProxy: true, court: "13", jurors: "2", currentCourt: "13", seatsRound0: "2",
-      numberOfRulingOptions: "2", period: "execution", readBack: `(cd '${scriptsDir}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
+      numberOfRulingOptions: "2", period: "execution",
+      evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: "5000",
+      deadlineDetail: "Dispute 454: the evidence deadline has passed — the case is in the \"execution\" period since 2026-11-18T11:06:30.000Z (as of block 5000 (2026-11-18T11:06:40.000Z)).",
+      readBack: `(cd '${scriptsDir}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
     }]);
     assert.deepEqual(output.evidence, []);
   });
@@ -841,6 +850,53 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     assert.equal(output.evidence[0].evidenceGroupId, "80");
     assert.equal(output.evidence[0].disputeId, "458", "read from disputes(80).disputeIDOnArbitratorSide");
     assert.equal(output.evidence[0].evidenceURI, EVIDENCE_URI);
+  });
+
+  // ---- evidence deadline (issue #10 item 4) ---------------------------------------------------
+  it("evidence deadline: lastPeriodChange + getSubcourt(court).timesPerPeriod[0] against the latest block (Sepolia court 4: 30 s)", async () => {
+    const chain = sepolia458({ timestamp: 1_795_000_010n });
+    chain.state.disputes[458].lastPeriodChange = 1_795_000_000n;
+    let output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--creation-tx", CREATION_458]), 0);
+    assert.equal(output.evidencePeriodOpen, true);
+    assert.equal(output.evidenceDeadlineUnix, 1_795_000_030);
+    assert.equal(output.evidenceDeadline, new Date(1_795_000_030_000).toISOString());
+    assert.equal(output.secondsLeft, 20);
+    assert.equal(output.deadlineAsOfBlock, "5000");
+    assert.match(output.nextStep, /^Dispute 458: evidence period closes at the earliest .*, 20 s after block 5000 .*passPeriod/);
+    const subcourt = klCalls(chain, SEPOLIA).find((read) => read.functionName === "getSubcourt");
+    assert.deepEqual(subcourt.args, [4n], "the dispute's own subcourt");
+    output = expectJson(await cli(["receipt", "--tx", CREATION_458, "--rpc-url", rpcFor(chain)]), 0);
+    assert.equal(output.disputes[0].evidenceDeadlineUnix, 1_795_000_030);
+    assert.equal(output.disputes[0].secondsLeft, 20);
+    assert.ok(output.note.includes(output.disputes[0].deadlineDetail));
+  });
+
+  it("evidence deadline: past the earliest close is negative and urgent; a later period says it has passed", async () => {
+    const chain = sepolia458({ timestamp: 1_795_000_100n });
+    chain.state.disputes[458].lastPeriodChange = 1_795_000_000n;
+    let output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
+    assert.equal(output.secondsLeft, -70);
+    assert.equal(output.checks.at(-1).status, "warn");
+    assert.match(output.checks.at(-1).detail, /earliest close .* passed 70 s before block 5000.*Send evidence now/);
+    chain.state.disputes[458].period = 1;
+    output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
+    assert.equal(output.evidencePeriodOpen, false);
+    assert.equal(output.evidenceDeadline, null);
+    assert.equal(output.secondsLeft, 0);
+    assert.match(output.checks.at(-1).detail, /the evidence deadline has passed — the case is in the "commit" period/);
+    assert.ok(output.warnings.some((warning) => /is in the "commit" period, not "evidence"/.test(warning)), "the existing warning stays");
+  });
+
+  it("evidence deadline: a failed read is exit 1 network, never a guessed deadline", async () => {
+    for (const failure of [{ subcourtRead: new RpcError(-32005, "rate limited") }, { subcourtRead: REVERT() }, { blockRead: new HttpStatus(503, "overloaded") }]) {
+      for (const args of [["evidence", "--evidence-uri", EVIDENCE_URI, "--dispute", "458"], ["receipt", "--tx", CREATION_458]]) {
+        const result = await cli([...args, "--rpc-url", rpcFor(sepolia458(failure))]);
+        const output = expectJson(result, 1);
+        assert.equal(output.kind, "network", JSON.stringify(failure));
+        assert.match(output.error, /reading the evidence deadline of dispute 458 on Ethereum Sepolia failed .*no deadline is reported rather than a guessed one/);
+        assert.ok(!result.stdout.includes("evidenceDeadline"));
+      }
+    }
   });
 
   it("receipt: warns when the court fell back or extra jurors were bought", async () => {

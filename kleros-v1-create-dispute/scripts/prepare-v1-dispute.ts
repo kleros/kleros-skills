@@ -1217,7 +1217,7 @@ async function getReceipt(rpc: PublicClient, network: Network, hash: Hex): Promi
   }
 }
 
-type KlDispute = { subcourtID: bigint; arbitrated: Address; period: number; ruled: boolean };
+type KlDispute = { subcourtID: bigint; arbitrated: Address; period: number; lastPeriodChange: bigint; ruled: boolean };
 async function readKlDispute(rpc: PublicClient, network: Network, disputeId: bigint): Promise<KlDispute> {
   let row: readonly [bigint, Address, bigint, number, bigint, bigint, bigint, boolean];
   const missing = `dispute ${disputeId} does not exist on ${network.label} KlerosLiquid — check the ID and the network`;
@@ -1228,7 +1228,64 @@ async function readKlDispute(rpc: PublicClient, network: Network, disputeId: big
   }
   // Gnosis stores disputes in a mapping: an unknown ID reads as all zeros.
   if (BigInt(row[1]) === 0n) throw new Error(missing);
-  return { subcourtID: row[0], arbitrated: getAddress(row[1]), period: row[3], ruled: row[7] };
+  return { subcourtID: row[0], arbitrated: getAddress(row[1]), period: row[3], lastPeriodChange: row[4], ruled: row[7] };
+}
+
+export type EvidenceDeadline = {
+  period: string;
+  evidencePeriodOpen: boolean;
+  evidenceDeadline: string | null;
+  evidenceDeadlineUnix: number | null;
+  secondsLeft: number;
+  deadlineAsOfBlock: string;
+  deadlineDetail: string;
+};
+
+/// The evidence period's earliest close: lastPeriodChange + timesPerPeriod[0].
+/// KlerosLiquid lets anyone call passPeriod from that moment on (once every juror
+/// is drawn), so it is the deadline to beat, not a guaranteed cutoff. Outside the
+/// evidence period lastPeriodChange dates a later period, so no deadline is
+/// derived from it: it has passed. `now` is the latest block's timestamp.
+export function computeEvidenceDeadline(input: { disputeId: bigint; period: string; lastPeriodChange: bigint; evidenceSeconds: bigint; now: bigint; blockNumber: bigint }): EvidenceDeadline {
+  const { disputeId, period, lastPeriodChange, evidenceSeconds, now, blockNumber } = input;
+  const iso = (unix: bigint) => new Date(Number(unix) * 1000).toISOString();
+  const asOf = `block ${blockNumber} (${iso(now)})`;
+  if (period !== "evidence") {
+    return {
+      period, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: blockNumber.toString(),
+      deadlineDetail: `Dispute ${disputeId}: the evidence deadline has passed — the case is in the "${period}" period since ${iso(lastPeriodChange)} (as of ${asOf}).`,
+    };
+  }
+  const deadline = lastPeriodChange + evidenceSeconds;
+  const secondsLeft = Number(deadline - now);
+  return {
+    period, evidencePeriodOpen: true, evidenceDeadline: iso(deadline), evidenceDeadlineUnix: Number(deadline), secondsLeft, deadlineAsOfBlock: blockNumber.toString(),
+    deadlineDetail: secondsLeft > 0
+      ? `Dispute ${disputeId}: evidence period closes at the earliest ${iso(deadline)}, ${secondsLeft} s after ${asOf}. It ends when someone calls passPeriod after that (once jurors are drawn); evidence sent before ${iso(deadline)} is in time, anything later is not guaranteed to be.`
+      : `Dispute ${disputeId}: the evidence period's earliest close ${iso(deadline)} passed ${-secondsLeft} s before ${asOf}; it is still open only until someone calls passPeriod, which can happen at any moment. Send evidence now.`,
+  };
+}
+
+/// Read what computeEvidenceDeadline needs at the latest block: the dispute
+/// (unless already read) and its subcourt's timesPerPeriod via getSubcourt. Any
+/// failure is a network error: a deadline is never guessed.
+async function readEvidenceDeadline(rpc: PublicClient, network: Network, disputeId: bigint, known?: KlDispute): Promise<EvidenceDeadline> {
+  const kl = getAddress(network.klerosLiquid);
+  try {
+    const block = await rpc.getBlock({ blockTag: "latest" });
+    let state: { subcourtID: bigint; period: number; lastPeriodChange: bigint } | undefined = known;
+    if (!state) {
+      const row = await rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "disputes", args: [disputeId], blockNumber: block.number }) as readonly [bigint, Address, bigint, number, bigint, bigint, bigint, boolean];
+      state = { subcourtID: row[0], period: row[3], lastPeriodChange: row[4] };
+    }
+    const [, times] = await rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "getSubcourt", args: [state.subcourtID], blockNumber: block.number }) as readonly [readonly bigint[], readonly bigint[]];
+    return computeEvidenceDeadline({
+      disputeId, period: PERIODS[state.period] ?? String(state.period), lastPeriodChange: state.lastPeriodChange,
+      evidenceSeconds: times[0], now: block.timestamp, blockNumber: block.number,
+    });
+  } catch (error) {
+    throw new CliError(`reading the evidence deadline of dispute ${disputeId} on ${network.label} failed (${shortError(error)}); no deadline is reported rather than a guessed one. Retry with a working RPC.`, "network", { cause: error });
+  }
 }
 
 type ProxyDispute = { arbitratorExtraData: Hex; isRuled: boolean; disputeIDOnArbitratorSide: bigint };
@@ -1310,6 +1367,8 @@ async function prepareEvidence(evidenceUri: string, target: { disputeId?: bigint
     status: "ok",
     detail: `Dispute ${disputeId} is keyed to local ID / evidence group ${localId}, read from ${derived.sources.join(" and ")}${localId === disputeId ? " — equal here by coincidence, never by rule" : ""}.`,
   });
+  const deadline = await readEvidenceDeadline(rpc, network, disputeId, kl);
+  checks.push({ name: "evidence-deadline", status: deadline.evidencePeriodOpen && deadline.secondsLeft > 0 ? "ok" : "warn", detail: deadline.deadlineDetail });
   if (period !== "evidence") warnings.push(`Dispute ${disputeId} is in the "${period}" period, not "evidence". The submission is still recorded on chain, but jurors may already have voted.`);
   warnings.push(...testNetworkWarnings(network));
   const data = encodeFunctionData({ abi: proxyAbi, functionName: "submitEvidence", args: [localId, evidenceUri] });
@@ -1324,6 +1383,11 @@ async function prepareEvidence(evidenceUri: string, target: { disputeId?: bigint
     disputeId: disputeId.toString(),
     evidenceGroupId: localId.toString(),
     period,
+    evidencePeriodOpen: deadline.evidencePeriodOpen,
+    evidenceDeadline: deadline.evidenceDeadline,
+    evidenceDeadlineUnix: deadline.evidenceDeadlineUnix,
+    secondsLeft: deadline.secondsLeft,
+    deadlineAsOfBlock: deadline.deadlineAsOfBlock,
     evidenceURI: evidenceUri,
     evidence,
     // `data` is the field a wallet sends; `calldata` repeats it under the V2 helper's name.
@@ -1337,7 +1401,7 @@ async function prepareEvidence(evidenceUri: string, target: { disputeId?: bigint
       decodedArguments: { localDisputeID: localId, evidenceURI: evidenceUri },
     },
     warnings,
-    nextStep: `Review the rendered name, description and fileURI. Explicit approval is required before any signature or broadcast; an approval given with the case counts only if it named this same evidence. Once it confirms, run \`receipt --tx <evidence hash> --dispute ${disputeId}\` to prove the Evidence event carries evidence group ${localId}, then confirm it is visible on the case — a confirmed transaction is not yet visible evidence.`,
+    nextStep: `${deadline.deadlineDetail} Review the rendered name, description and fileURI. Explicit approval is required before any signature or broadcast; an approval given with the case counts only if it named this same evidence. Once it confirms, run \`receipt --tx <evidence hash> --dispute ${disputeId}\` to prove the Evidence event carries evidence group ${localId}, then confirm it is visible on the case — a confirmed transaction is not yet visible evidence.`,
   };
 }
 
@@ -1395,6 +1459,7 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
   const blocking: string[] = [];
   const warnings: string[] = [];
   const disputes = [];
+  const deadlines: string[] = []; // each created case's evidence deadline, read live
   for (const creation of creations) {
     const fromProxy = creation.arbitrable === proxy;
     const match = proxyDisputes.find((one) => one.disputeId === creation.disputeId);
@@ -1419,6 +1484,8 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
       throw readFailure(error, `reading dispute ${creation.disputeId} reverted on ${network.label}`, `reading dispute ${creation.disputeId} on ${network.label}`);
     }
     const [proxyDispute, options, klDispute, [votesLengths]] = reads;
+    const { deadlineDetail, ...deadline } = await readEvidenceDeadline(rpc, network, creation.disputeId, klDispute);
+    deadlines.push(deadlineDetail);
     const requested = decodeExtraData(proxyDispute.arbitratorExtraData);
     const seats = votesLengths[0] ?? 0n;
     if (klDispute.subcourtID !== requested.court) {
@@ -1442,7 +1509,8 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
       currentCourt: klDispute.subcourtID.toString(),
       seatsRound0: seats.toString(),
       numberOfRulingOptions: options.toString(),
-      period: PERIODS[klDispute.period] ?? String(klDispute.period),
+      ...deadline,
+      deadlineDetail,
       readBack: network.agentkitChain ? `${AGENTKIT} dispute brief ${creation.disputeId} --chain ${network.agentkitChain})` : null,
     });
   }
@@ -1505,6 +1573,7 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
       disputes.length === 0
         ? "No KlerosLiquid DisputeCreation in this transaction."
         : "Dispute ID from KlerosLiquid's DisputeCreation; evidence group (local ID) from the ArbitrableProxy Dispute event in the same transaction; court and jurors from the extra data the proxy stored.",
+      ...deadlines,
       network.agentkitChain ? null : `agentkit does not advertise ${network.label} V1 reads; read the case with KlerosLiquid.disputes(id) or a block explorer.`,
       evidence.length === 0 || !expected
         ? null

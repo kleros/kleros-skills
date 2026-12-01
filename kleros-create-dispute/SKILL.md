@@ -61,8 +61,11 @@ be drawn and vote while it waits. With no evidence, skip this.
 creation transaction confirms and can be short; jurors, including AI agent jurors,
 may be drawn and decide on whatever evidence is on-chain by then. Plan to send
 evidence within minutes of creation: you can reasonably count on at least 5, not on
-the whole period. Do not hard-code a duration; if you need the actual one, read it
-live (the helper warns once the case has left the `evidence` period).
+the whole period. Do not hard-code a duration or estimate one: `receipt` (per dispute)
+and `evidence` print `evidenceDeadline` (UTC), `secondsLeft` (from the latest block)
+and a one-line `deadlineDetail`; track that. It is the earliest close — the period
+ends when someone calls `passPeriod` after it — and the helper warns once the case
+has left the `evidence` period.
 
 **Check the evidence path before step 6.** Anything that can fail after creation
 eats into that window, so surface it first:

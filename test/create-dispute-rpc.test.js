@@ -77,6 +77,7 @@ const coreAbi = haveDeps ? parseAbi([
   "function isSupported(uint96 _courtID, uint256 _disputeKitID) view returns (bool)",
   "function arbitrableWhitelist(address _arbitrable) view returns (bool)",
   "function disputes(uint256 _disputeID) view returns (uint96 courtID, address arbitrated, uint8 period, bool ruled, uint256 lastPeriodChange)",
+  "function getTimesPerPeriod(uint96 _courtID) view returns (uint256[4] timesPerPeriod)",
   "event DisputeCreation(uint256 indexed _disputeID, address indexed _arbitrable)",
 ]) : [];
 const resolverAbi = haveDeps ? parseAbi([
@@ -108,6 +109,9 @@ function klerosChain(net, overrides = {}) {
   const state = {
     chainId: net.chainId,
     blockNumber: 5_000n,
+    timestamp: 1_760_000_000n, // latest block's timestamp: the clock the evidence deadline is measured against
+    blockRead: null, // an RpcError or HttpStatus makes eth_getBlockByNumber fail
+    timesPerPeriod: [600n, 2700n, 1800n, 2700n], // getTimesPerPeriod(court); REVERT(), an RpcError or HttpStatus to fail
     baseFee: 100_000_000n,
     priorityFee: 1_000_000n,
     balance: parseEther("1"),
@@ -121,7 +125,7 @@ function klerosChain(net, overrides = {}) {
     whitelist: net.production ? true : REVERT(), // Sepolia core has no arbitrableWhitelist()
     estimateGas: 400_000n,
     simulateResult: 4242n,
-    disputes: {}, // arbitrator dispute id -> { courtID, arbitrated, period, ruled }
+    disputes: {}, // arbitrator dispute id -> { courtID, arbitrated, period, ruled, lastPeriodChange }
     localIds: {}, // arbitrator dispute id -> evidence group (DisputeResolver mapping)
     receipts: {}, // tx hash -> raw receipt (see receiptOf)
     ...overrides,
@@ -150,8 +154,9 @@ function klerosChain(net, overrides = {}) {
         case "disputes": {
           const d = state.disputes[String(first)];
           if (!d) throw revertError(""); // out-of-range array read reverts
-          return reply(coreAbi, "disputes", [d.courtID ?? 2n, d.arbitrated, d.period ?? 0, d.ruled ?? false, 1_760_000_000n]);
+          return reply(coreAbi, "disputes", [d.courtID ?? 2n, d.arbitrated, d.period ?? 0, d.ruled ?? false, d.lastPeriodChange ?? 1_759_999_880n]);
         }
+        case "getTimesPerPeriod": return reply(coreAbi, "getTimesPerPeriod", state.timesPerPeriod);
         default: throw revertError("");
       }
     }
@@ -167,7 +172,7 @@ function klerosChain(net, overrides = {}) {
     return "0x"; // no code: a call returns nothing
   };
   const block = () => ({
-    number: hex(state.blockNumber), hash: `0x${"ab".repeat(32)}`, parentHash: ZERO_WORD, timestamp: hex(1_760_000_000),
+    number: hex(state.blockNumber), hash: `0x${"ab".repeat(32)}`, parentHash: ZERO_WORD, timestamp: hex(state.timestamp),
     baseFeePerGas: hex(state.baseFee), gasLimit: hex(1_125_899_906_842_624n), gasUsed: "0x0", miner: `0x${"0".repeat(40)}`,
     nonce: "0x0000000000000000", difficulty: "0x1", totalDifficulty: "0x1", extraData: "0x", mixHash: ZERO_WORD,
     logsBloom: `0x${"0".repeat(512)}`, sha3Uncles: ZERO_WORD, stateRoot: ZERO_WORD, transactionsRoot: ZERO_WORD,
@@ -184,7 +189,7 @@ function klerosChain(net, overrides = {}) {
         case "eth_chainId": return hex(state.chainId);
         case "net_version": return String(state.chainId);
         case "eth_blockNumber": return hex(state.blockNumber);
-        case "eth_getBlockByNumber": return block();
+        case "eth_getBlockByNumber": fail(state.blockRead); return block();
         case "eth_maxPriorityFeePerGas": return hex(state.priorityFee);
         case "eth_gasPrice": return hex(state.baseFee + state.priorityFee);
         case "eth_getTransactionCount": return "0x0";
@@ -700,7 +705,7 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
     assert.equal(output.disputeId, "57");
     assert.equal(output.evidenceGroupId, "12");
     assert.deepEqual(output.checks.map((check) => [check.name, check.status]), [
-      ["evidence-module-implementation", "ok"], ["fileURI-resolves", "ok"], ["dispute", "ok"], ["evidence-group", "ok"],
+      ["evidence-module-implementation", "ok"], ["fileURI-resolves", "ok"], ["dispute", "ok"], ["evidence-group", "ok"], ["evidence-deadline", "ok"],
     ]);
     assert.match(output.checks[3].detail, /read from the DisputeRequest event in 0x0+c0ffee and DisputeResolver\.arbitratorDisputeIDToLocalID/);
     assert.equal(output.transaction.to, SEPOLIA.evidenceModule);
@@ -766,7 +771,13 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
     assert.equal(output.ok, true);
     assert.equal(output.status, "success");
     assert.equal(output.sentToAllowlistedResolver, true);
-    assert.deepEqual(output.disputes, [{ disputeId: "57", evidenceGroupId: "12", arbitrable: SEPOLIA.resolver, viaAllowlistedResolver: true, caseUrl: "https://v2-testnet.kleros.builders/#/cases/57" }]);
+    assert.deepEqual(output.disputes, [{
+      disputeId: "57", evidenceGroupId: "12", arbitrable: SEPOLIA.resolver, viaAllowlistedResolver: true, caseUrl: "https://v2-testnet.kleros.builders/#/cases/57",
+      period: "evidence", evidencePeriodOpen: true, evidenceDeadline: "2025-10-09T09:01:20.000Z", evidenceDeadlineUnix: 1_760_000_480, secondsLeft: 480, deadlineAsOfBlock: "5000",
+      deadlineDetail: output.disputes[0].deadlineDetail,
+    }]);
+    assert.match(output.disputes[0].deadlineDetail, /^Dispute 57: evidence period closes at the earliest 2025-10-09T09:01:20\.000Z, 480 s after block 5000 .*passPeriod/);
+    assert.ok(output.note.includes(output.disputes[0].deadlineDetail), "the deadline line is also in the note");
     assert.deepEqual(output.evidence, []);
     assert.deepEqual(output.checks, [], "no evidence relied on → no implementation read needed");
   });
@@ -863,6 +874,62 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
     assert.equal(output.blocking.length, 2);
     assert.match(output.blocking[0], /emitted no DisputeCreation from Kleros Core and no Evidence/);
     assert.match(output.blocking[1], /^--dispute 57 asks to verify evidence, but .* contains no Evidence event/);
+  });
+
+  // ---- evidence deadline (issue #10 item 4) -----------------------------------
+  it("evidence deadline: lastPeriodChange + getTimesPerPeriod(court)[0], measured against the latest block's timestamp", async () => {
+    const { hash, overrides } = creation(SEPOLIA, 57n, 12n, { timesPerPeriod: [900n, 1n, 1n, 1n], timestamp: 1_760_000_100n });
+    overrides.disputes["57"] = { arbitrated: SEPOLIA.resolver, courtID: 8n, lastPeriodChange: 1_760_000_000n };
+    const chain = klerosChain(SEPOLIA, overrides);
+    const output = expectJson(await cli(["evidence", "--evidence", evidenceFile, "--rpc-url", rpcFor(chain), "--creation-tx", hash]), 0);
+    assert.equal(output.evidencePeriodOpen, true);
+    assert.equal(output.evidenceDeadlineUnix, 1_760_000_900);
+    assert.equal(output.evidenceDeadline, new Date(1_760_000_900_000).toISOString());
+    assert.equal(output.secondsLeft, 800);
+    assert.equal(output.deadlineAsOfBlock, "5000");
+    assert.match(output.nextStep, /^Dispute 57: evidence period closes at the earliest .* 800 s after block 5000/);
+    const read = calls(chain, "eth_call").map((request) => { try { return decodeFunctionData({ abi: coreAbi, data: request.params[0].data }); } catch { return null; } })
+      .find((decoded) => decoded?.functionName === "getTimesPerPeriod");
+    assert.deepEqual(read.args, [8n], "the dispute's own court");
+    // Same computation in the creation receipt.
+    const receiptOut = expectJson(await cli(["receipt", "--tx", hash, "--rpc-url", rpcFor(chain)]), 0);
+    assert.equal(receiptOut.disputes[0].evidenceDeadlineUnix, 1_760_000_900);
+    assert.equal(receiptOut.disputes[0].secondsLeft, 800);
+  });
+
+  it("evidence deadline: past the earliest close (still evidence) is negative; a later period says the deadline has passed", async () => {
+    const { hash, overrides } = creation(SEPOLIA, 57n, 12n, { timestamp: 1_760_001_000n });
+    overrides.disputes["57"] = { arbitrated: SEPOLIA.resolver, lastPeriodChange: 1_760_000_000n };
+    let output = expectJson(await cli(["evidence", "--evidence", evidenceFile, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides)), "--dispute", "57"]), 0);
+    assert.equal(output.evidencePeriodOpen, true);
+    assert.equal(output.secondsLeft, -400);
+    assert.equal(output.checks.at(-1).name, "evidence-deadline");
+    assert.equal(output.checks.at(-1).status, "warn");
+    assert.match(output.checks.at(-1).detail, /earliest close .* passed 400 s before block 5000.*passPeriod.*Send evidence now/);
+    overrides.disputes["57"] = { arbitrated: SEPOLIA.resolver, period: 2, lastPeriodChange: 1_760_000_000n };
+    output = expectJson(await cli(["evidence", "--evidence", evidenceFile, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides)), "--dispute", "57"]), 0);
+    assert.equal(output.evidencePeriodOpen, false);
+    assert.equal(output.evidenceDeadline, null, "lastPeriodChange now dates the vote period: no deadline is derived from it");
+    assert.equal(output.evidenceDeadlineUnix, null);
+    assert.equal(output.secondsLeft, 0);
+    assert.match(output.checks.at(-1).detail, /the evidence deadline has passed — the case is in the "vote" period/);
+    assert.ok(output.warnings.some((warning) => /is in the "vote" period, not "evidence"/.test(warning)), "the existing warning stays");
+    const receiptOut = expectJson(await cli(["receipt", "--tx", hash, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides))]), 0);
+    assert.equal(receiptOut.disputes[0].evidencePeriodOpen, false);
+    assert.match(receiptOut.note, /the evidence deadline has passed/);
+  });
+
+  it("evidence deadline: a failed read is exit 1 network, never a guessed deadline", async () => {
+    for (const failure of [{ timesPerPeriod: new RpcError(-32005, "rate limited") }, { timesPerPeriod: REVERT() }, { blockRead: new HttpStatus(503, "overloaded") }]) {
+      const { hash, overrides } = creation(SEPOLIA, 57n, 12n, failure);
+      for (const args of [["evidence", "--evidence", evidenceFile, "--dispute", "57"], ["receipt", "--tx", hash]]) {
+        const result = await cli([...args, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides))], { spawn: args[0] === "receipt" && failure.blockRead !== undefined });
+        const output = expectJson(result, 1);
+        assert.equal(output.kind, "network", JSON.stringify(failure));
+        assert.match(output.error, /reading the evidence deadline of dispute 57 on Arbitrum Sepolia failed .*no deadline is reported rather than a guessed one/);
+        assert.ok(!result.stdout.includes("evidenceDeadline"), "no deadline field on failure");
+      }
+    }
   });
 
   // ---- E-5: short RPC keys -------------------------------------------------

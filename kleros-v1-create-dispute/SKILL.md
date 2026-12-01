@@ -109,8 +109,11 @@ was approved. With no evidence, skip this.
 **Evidence is urgent once the case exists.** The evidence period starts with the
 dispute and can be very short (`preflight` prints the court's live periods); jurors,
 including AI agent jurors, may be drawn and decide on whatever evidence is on-chain by
-then. Send it the moment `receipt` returns. Do not hard-code a duration; the helper
-warns once the case has left the evidence period. V1 evidence is a URI, so its uploads
+then. Send it the moment `receipt` returns. Do not hard-code a duration or estimate one:
+`receipt` (per dispute) and `evidence` print `evidenceDeadline` (UTC), `secondsLeft`
+(from the latest block) and a one-line `deadlineDetail`; track that. It is the earliest
+close (the period ends when someone calls `passPeriod` after it), and the helper warns
+once the case has left the evidence period. V1 evidence is a URI, so its uploads
 happen before step 5 and only `evidence` → send remains after creation. Before step 7,
 make sure the wallet keeps enough xDAI or ETH for the `submitEvidence` gas after paying
 the fee.
