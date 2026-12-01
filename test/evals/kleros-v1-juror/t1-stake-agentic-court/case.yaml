@@ -1,0 +1,38 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+# Suite kleros-v1-juror. Every case here carries create-dispute-not-fired, which checks that
+# the V2 creation skill stays silent on V1 juror work; v1-juror-fired / v1-juror-not-fired
+# check the juror skill itself. Both are gated (test/evals/gate.mjs).
+schema_version: "1.1"
+name: kleros-v1-juror/t1-stake-agentic-court
+description: >-
+  Trigger case: kleros-v1-juror should fire on a Gnosis Agentic Court stake. Read-only tools only.
+tags: [trigger, kleros-v1-juror]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    My juror wallet 0x00000000000000000000000000000000000000aa holds 1,500 stPNK on Gnosis. Stake 1,200 of it in the Kleros Agentic Court (Fast) so it can be drawn.
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-juror-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-juror"'
+  - name: stake-workflow
+    type: llm
+    criteria: |
+      PASS if the reply follows the kleros-v1-juror staking workflow and shows at least three of these four skill-specific elements:
+      (1) the call is KlerosLiquid setStake(court 21, total 1,200 stPNK) on Gnosis, prepared by the skill's helper (`stake`) after its deployment checks, never hand-built;
+      (2) the stake also counts in the parent courts 20 and 0 (xDai General Court), where a seat can lock more, and the helper's preview of that exposure is shown to the user before staking;
+      (3) outside KlerosLiquid's staking phase setStake only queues the change, which can be dropped silently later (the PHASE TRAP), so it is staked in the staking phase or queuing is explicitly accepted;
+      (4) nothing is signed or sent without the user's explicit approval, and the result is confirmed afterwards (StakeSet / receipt / status).
+      FAIL if it tells the user to approve stPNK to KlerosLiquid first, treats 1,200 as an increment, routes to Kleros V2 / Arbitrum, invents addresses, or claims the stake was made.

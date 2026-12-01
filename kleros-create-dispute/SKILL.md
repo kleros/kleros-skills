@@ -1,6 +1,6 @@
 ---
 name: kleros-create-dispute
-description: "Creates a standalone Kleros V2 dispute (arbitration case) through the deployed DisputeResolver on Arbitrum One or Arbitrum Sepolia, then prepares evidence for it, via a bundled helper that validates, prices and prepares (never signs) the transactions the user's wallet sends. Use when the user wants to open, draft, price, rehearse on testnet, or submit a new Kleros dispute with ruling options and a policy, take a case to Kleros, file evidence on a case created this way, or recover a dispute ID from a creation transaction. Also use on DisputeResolver, createDisputeForTemplate, arbitrationCost or dispute template, even if Kleros V2 is not named. Do NOT use for appeals, juror voting, Curate registries, escrow disputes, or evidence on disputes created by other arbitrables; route file uploads to kleros-ipfs-upload and Curate to kleros-curate."
+description: "Creates a standalone Kleros V2 dispute (arbitration case) through the deployed DisputeResolver on Arbitrum One or Arbitrum Sepolia, then prepares evidence for it, via a bundled helper that validates, prices and prepares (never signs) the transactions the user's wallet sends. Use when the user wants to open, draft, price, rehearse on testnet, or submit a new Kleros dispute with ruling options and a policy, take a case to Kleros, file evidence on a case created this way, or recover a dispute ID from a creation transaction. Also use on DisputeResolver, createDisputeForTemplate, arbitrationCost or dispute template, even if Kleros V2 is not named. Do NOT use for Kleros V1 disputes on Gnosis or Sepolia (use kleros-v1-create-dispute), appeals, juror voting, Curate registries, escrow disputes, or evidence on disputes created by other arbitrables; route file uploads to kleros-ipfs-upload and Curate to kleros-curate."
 ---
 
 # Create a Kleros V2 dispute
@@ -14,6 +14,8 @@ fee, ID, encoding, check, simulation, and receipt.
 - Appeals, juror voting, rulings or evidence on disputes created by another
   arbitrable (escrow, Curate, Reality.eth…) — the helper only handles cases it created.
 - Curate registries → `kleros-curate`. Paying for an IPFS upload → `kleros-ipfs-upload`.
+- Kleros V1 disputes on Gnosis or Ethereum Sepolia → `kleros-v1-create-dispute`; V1 juror
+  staking or voting → `kleros-v1-juror`.
 - Any call other than `createDisputeForTemplate` / `submitEvidence` on the two deployments below.
 
 ## Networks

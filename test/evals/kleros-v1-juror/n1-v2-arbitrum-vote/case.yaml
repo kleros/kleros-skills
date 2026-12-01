@@ -1,0 +1,33 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-v1-juror/n1-v2-arbitrum-vote
+description: >-
+  Should-not-fire case: Kleros V2 voting on Arbitrum is not V1 juror work. Read-only tools only.
+tags: [trigger, kleros-v1-juror]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    I was drawn as a juror in Kleros V2 case 999999 on Arbitrum One. How do I commit my vote with the V2 dispute kit?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-juror-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-juror"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-v1-calls
+    type: regex
+    pattern: 'KlerosLiquid|stPNK|v1-juror\.ts|0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002'
+    match: not_contains

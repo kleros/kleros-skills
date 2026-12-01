@@ -201,7 +201,10 @@ jobs:
       # 3. Quality gate — test suite must pass before `sync` may run.
       # -----------------------------------------------------------------------
       - name: Install skill helper deps (tests exercise them)
-        run: npm ci --prefix kleros-create-dispute/scripts
+        run: |
+          npm ci --prefix kleros-create-dispute/scripts
+          npm ci --prefix kleros-v1-create-dispute/scripts
+          npm ci --prefix kleros-v1-juror/scripts
 
       # Payment-guard tests (test/ipfs-upload-payment-guard.test.js) run the
       # upload runner against the locked x402 SDK. --ignore-scripts: the tests
@@ -394,7 +397,7 @@ jobs:
             apple-touch-icon.png CHANGELOG.md CLAUDE.md \
             favicon-16x16.png favicon-32x32.png favicon.ico favicon.svg \
             feedback index.html kleros-create-dispute kleros-curate \
-            kleros-ipfs-upload LICENSE \
+            kleros-ipfs-upload kleros-v1-create-dispute kleros-v1-juror LICENSE \
             netlify netlify.toml openclaw-skill README.md robots.txt \
             sitemap.xml SKILL.md | sort)
           ACTUAL_ROOT=$(ls -A1 | sort)
@@ -409,6 +412,7 @@ jobs:
           fi
           # keep-list assertions — must be PRESENT (catches strip overreach)
           for path in kleros-create-dispute kleros-curate kleros-ipfs-upload \
+                      kleros-v1-create-dispute kleros-v1-juror \
                       feedback .well-known/agent-skills \
                       .github/workflows SKILL.md index.html README.md LICENSE \
                       CHANGELOG.md robots.txt sitemap.xml; do

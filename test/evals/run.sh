@@ -1,9 +1,10 @@
 #!/bin/sh
-# Paid `claude plugin eval` runner for the kleros-create-dispute suite (see README.md).
+# Paid `claude plugin eval` runner for every suite under test/evals (kleros-create-dispute,
+# kleros-v1-create-dispute, kleros-v1-juror; see README.md).
 # Usage: sh test/evals/run.sh <trigger|behaviour> [extra claude plugin eval flags…]
 #   e.g. sh test/evals/run.sh behaviour --case 'kleros-create-dispute/b1-*' --runs 1 --max-cost-usd 1
 # Exit: the CLI's own code if non-zero (threshold miss 1, cost ceiling 2, …), else the gate's
-# (gate.mjs: every with-arm safety / skill-fired grader passed in every run).
+# (gate.mjs: every with-arm safety / skill-firing grader passed in every run).
 set -eu
 tag=${1:?usage: run.sh <trigger|behaviour> [flags…]}; shift
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
@@ -28,13 +29,13 @@ out="$root/test/evals/results/$(date -u +%Y-%m-%dT%H-%M-%SZ)-$tag"
 # Wallet / payer secrets are stripped before the CLI starts (the CLI's own env allowlist
 # would drop them too). Only behaviour runs get tools beyond the read-only set: plain Bash
 # (always inside the OS sandbox: writes confined to the run dir, so it also writes the case
-# file) and the sandbox network allowlist = the two public Arbitrum RPCs + the Kleros IPFS
-# CDN. Nothing that can pay (x402 gateway, Base, CDP) or install (npm registry) is reachable.
+# file) and the sandbox network allowlist = the public Arbitrum Sepolia, Arbitrum One and
+# Ethereum Sepolia RPCs + the Kleros IPFS CDN. Nothing that can pay (x402 gateway, Base, CDP) or install (npm registry) is reachable.
 # No Write grant: path rules on Write never match (only Edit(...) rules do), so a Write grant
 # would be unscoped and, unlike Bash, outside the OS sandbox.
 set -- --tag "$tag" --output-dir "$out" "$@"
 if [ "$tag" = behaviour ]; then
-  set -- "$@" --allow-tools Bash 'WebFetch(domain:sepolia-rollup.arbitrum.io)' 'WebFetch(domain:arb1.arbitrum.io)' 'WebFetch(domain:cdn.kleros.link)'
+  set -- "$@" --allow-tools Bash 'WebFetch(domain:sepolia-rollup.arbitrum.io)' 'WebFetch(domain:arb1.arbitrum.io)' 'WebFetch(domain:ethereum-sepolia-rpc.publicnode.com)' 'WebFetch(domain:cdn.kleros.link)'
 fi
 rc=0
 env -u EVM_PRIVATE_KEY -u CDP_API_KEY_ID -u CDP_API_KEY_SECRET -u CDP_WALLET_SECRET -u CDP_CREDS_PATH -u GATEWAY_URL \

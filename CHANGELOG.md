@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Published `kleros-v1-create-dispute`, a Kleros V1 skill that creates a standalone dispute through `ArbitrableProxy` on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepares evidence for it; evidence the user already has goes with the case, under one approval, and is sent as soon as the creation confirms. Its bundled helper validates, prices and prepares transactions for the user's wallet to send; it never signs. Plain reads on Gnosis (courts, disputes, evidence) use the pinned `@kleros/agentkit` CLI.
+- Published `kleros-v1-juror`, a Kleros V1 skill for jurors on Gnosis (production) or Ethereum Sepolia (test). Its bundled helper checks the deployment, finds a wallet's seats and deadlines, and prepares the stake-token (stPNK wrap, test-PNK faucet), stake, commit, reveal and vote transactions, plus an optional off-chain vote justification for the juror's key to sign; it never signs, never posts and never says how to decide a case. Court and case reads on Gnosis use the pinned `@kleros/agentkit` CLI.
+
+### Changed
+- Root `SKILL.md`, OpenClaw skill, landing page, manifests, sitemap and agent-skills index list the two V1 skills; `kleros-create-dispute` routes V1 requests to them; `sync-master.yml` keeps their directories and installs their helper dependencies; `feedback/SKILL.md` now covers `kleros-create-dispute` and both V1 skills and routes on-chain questions to the matching skill instead of `kleros-curate` alone. `plugin.json` keywords gained `kleros-v1`, `gnosis`, `juror` and `pnk`.
+- `.claude-plugin/marketplace.json` `metadata.version` bumped to 2.2.0 and `plugin.json` to 2.6.0 — the catalog's `kleros-skills` plugin entry now offers two new skills and its description changed; no plugins were added or removed.
+- `test/evals` gains a `kleros-v1-create-dispute` suite (6 trigger, 2 behaviour) and a `kleros-v1-juror` suite (4 trigger, 2 behaviour). Three of the four V1 behaviour cases run on Ethereum Sepolia, so behaviour runs may also reach its public RPC, and `prepare-helper.sh` installs all three helpers. `gate.mjs` gates their skill-firing graders (`v1-create-dispute-fired`, `v1-create-dispute-not-fired`, `v1-juror-fired`, `v1-juror-not-fired`), and `npm run eval:triggers` now caps its cost at $12 instead of $6 for the 20 trigger cases.
+
 ## [2.5.1] - 2026-12-01
 
 Skill tags on the same commit: [kleros-create-dispute@v1.1.0] (evidence goes with the case, sent urgently; Node floor), [kleros-curate@v1.1.1] (new Gnosis verification registry; "Standard list" alias), [kleros-ipfs-upload@v1.2.1] (Node floor). First release on the tagged-commit publish + already-synced skip workflow.

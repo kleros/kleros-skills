@@ -1,0 +1,133 @@
+{
+  "source": "Live reads of KlerosLiquid courts(id) + getSubcourt(id) on 2026-11-26 (Gnosis 0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002, Ethereum Sepolia 0x90992fb4E15ce0C59aEFfb376460Fda4Ee19C879), taken with this skill's court command. Seeds the offline chain model in test/v1-juror-rpc.test.js; governance can change the live values.",
+  "gnosis": {
+    "courtCount": 22,
+    "courts": {
+      "0": {
+        "parent": "0",
+        "hiddenVotes": true,
+        "minStake": "1200000000000000000000",
+        "alpha": "10000",
+        "feeForJuror": "12000000000000000000",
+        "jurorsForCourtJump": "511",
+        "children": [
+          "1",
+          "2",
+          "12",
+          "15",
+          "18",
+          "19",
+          "20"
+        ],
+        "timesPerPeriod": [
+          "280800",
+          "583200",
+          "583200",
+          "388800"
+        ]
+      },
+      "18": {
+        "parent": "0",
+        "hiddenVotes": false,
+        "minStake": "1200000000000000000000",
+        "alpha": "10000",
+        "feeForJuror": "6000000000000000000",
+        "jurorsForCourtJump": "14",
+        "children": [],
+        "timesPerPeriod": [
+          "140400",
+          "291600",
+          "291600",
+          "194400"
+        ]
+      },
+      "19": {
+        "parent": "0",
+        "hiddenVotes": true,
+        "minStake": "1400000000000000000000",
+        "alpha": "4800",
+        "feeForJuror": "7200000000000000000",
+        "jurorsForCourtJump": "14",
+        "children": [],
+        "timesPerPeriod": [
+          "140400",
+          "291600",
+          "145800",
+          "194400"
+        ]
+      },
+      "20": {
+        "parent": "0",
+        "hiddenVotes": true,
+        "minStake": "1200000000000000000000",
+        "alpha": "2200",
+        "feeForJuror": "2000000000000000000",
+        "jurorsForCourtJump": "63",
+        "children": [
+          "21"
+        ],
+        "timesPerPeriod": [
+          "1800",
+          "2700",
+          "1800",
+          "129600"
+        ]
+      },
+      "21": {
+        "parent": "20",
+        "hiddenVotes": true,
+        "minStake": "1200000000000000000000",
+        "alpha": "2200",
+        "feeForJuror": "750000000000000000",
+        "jurorsForCourtJump": "31",
+        "children": [],
+        "timesPerPeriod": [
+          "1800",
+          "3000",
+          "600",
+          "3600"
+        ]
+      }
+    }
+  },
+  "sepolia": {
+    "courtCount": 5,
+    "courts": {
+      "0": {
+        "parent": "0",
+        "hiddenVotes": false,
+        "minStake": "500",
+        "alpha": "10000",
+        "feeForJuror": "10000000000000000",
+        "jurorsForCourtJump": "511",
+        "children": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "timesPerPeriod": [
+          "30",
+          "600",
+          "600",
+          "600"
+        ]
+      },
+      "4": {
+        "parent": "0",
+        "hiddenVotes": true,
+        "minStake": "7400000000000000000000",
+        "alpha": "5000",
+        "feeForJuror": "20000000000000000",
+        "jurorsForCourtJump": "31",
+        "children": [],
+        "timesPerPeriod": [
+          "30",
+          "600",
+          "600",
+          "600"
+        ]
+      }
+    }
+  }
+}

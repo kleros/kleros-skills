@@ -32,6 +32,8 @@ Read https://skills.kleros.io/SKILL.md and follow it before interacting with Kle
 - **kleros-ipfs-upload** — Upload one Kleros file per paid request to IPFS via the x402 gateway on Base mainnet. Reuse a CID for identical bytes; upload different contents separately.
 - **kleros-curate** — Operate Kleros Curate token-curated registries: Light Curate, Stake Curate (PGTCR), and Scout on Ethereum, Gnosis, and Sepolia. Submit items, challenge requests, fund appeals, deploy and verify lists.
 - **kleros-create-dispute** — Draft, validate, price, preflight, prepare, simulate, and confirm a standalone Kleros V2 dispute through DisputeResolver on Arbitrum One or Arbitrum Sepolia, with its policy uploaded through the Kleros IPFS gateway, then prepare evidence for it. Prepares transactions; the user's wallet signs.
+- **kleros-v1-create-dispute** — Validate, price, preflight, prepare, simulate, and confirm a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), with its MetaEvidence uploaded through the Kleros IPFS gateway, then prepare evidence for it keyed by the evidence group read from the chain. Prepares transactions; the user's wallet signs.
+- **kleros-v1-juror** — Stake and vote as a Kleros V1 juror on Gnosis or Sepolia: deployment checks, stake token (xPNK → stPNK wrap, Sepolia faucet), stake, drawn seats and deadlines, commit-reveal or open vote, an optional off-chain vote justification, receipts. Interaction only, never how to decide a case. Prepares and simulates; the juror's wallet signs.
 
 ## Feedback
 
@@ -45,6 +47,8 @@ index.html                  # Landing page (deployed on Netlify)
 kleros-ipfs-upload/         # Published skill — IPFS uploads via x402
 kleros-curate/              # Published skill — Curate token-curated registries (Light Curate, Stake Curate, Scout)
 kleros-create-dispute/      # Published skill — standalone V2 dispute creation + evidence on Arbitrum One and Sepolia
+kleros-v1-create-dispute/   # Published skill — standalone V1 dispute creation + evidence on Gnosis and Sepolia
+kleros-v1-juror/            # Published skill — V1 juror staking, commit, reveal and vote on Gnosis and Sepolia
 openclaw-skill/             # OpenClaw-compatible skill package
 feedback/                   # Agent-to-maintainer feedback channel (kleros-feedback skill)
 .claude-plugin/             # Claude Code plugin manifest
@@ -57,6 +61,8 @@ feedback/                   # Agent-to-maintainer feedback channel (kleros-feedb
 ```bash
 npm install
 npm ci --prefix kleros-create-dispute/scripts
+npm ci --prefix kleros-v1-create-dispute/scripts
+npm ci --prefix kleros-v1-juror/scripts
 npm test
 ```
 

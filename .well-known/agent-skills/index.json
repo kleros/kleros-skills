@@ -4,9 +4,9 @@
     {
       "name": "kleros-skills",
       "type": "skill-md",
-      "description": "Root index — routes agents to the right Kleros skill for decentralized justice, dispute resolution, Curate registries, and IPFS uploads",
+      "description": "Root index — routes agents to the right Kleros skill for decentralized justice, dispute resolution (V2 on Arbitrum, V1 on Gnosis), V1 juror staking and voting, Curate registries, and IPFS uploads",
       "url": "https://skills.kleros.io/SKILL.md",
-      "digest": "sha256:0eb487628899a71cb84231a9ccbe1d38d09bf5a614fbc1edbda717c6d9689760"
+      "digest": "sha256:2c281c4d73868e9ec3e06149213da3443db76031d43cfe399d5e050149f38e39"
     },
     {
       "name": "kleros-ipfs-upload",
@@ -27,21 +27,35 @@
       "type": "skill-md",
       "description": "Create a standalone Kleros V2 dispute on Arbitrum One or Arbitrum Sepolia, then prepare evidence for it — policy upload, validation, deployment preflight, live fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-create-dispute/SKILL.md",
-      "digest": "sha256:ab8f2ef895a974fbb808b3dae67ecb76275e1e2b12b23d621a279ebd439da4af"
+      "digest": "sha256:ccf9727fa23d262d71ffe8331fc1c817a6005b51c9f8cb742112c451c625989b"
+    },
+    {
+      "name": "kleros-v1-create-dispute",
+      "type": "skill-md",
+      "description": "Create a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepare evidence for it — MetaEvidence validation, deployment checks incl. the pinned xKlerosLiquid implementation, exact fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
+      "url": "https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md",
+      "digest": "sha256:ab1fb06d866f30fe542c6891272095b97431f259e7a66d4153d6540e07ddcd34"
+    },
+    {
+      "name": "kleros-v1-juror",
+      "type": "skill-md",
+      "description": "Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Ethereum Sepolia (test) — deployment checks, stake token (xPNK to stPNK wrap, Sepolia faucet), stake with parent-court and phase-trap checks, drawn seats and deadlines, commit-reveal or open vote, an optional off-chain vote justification, receipts; interaction only, never how to decide a case; prepares transactions, never signs",
+      "url": "https://skills.kleros.io/kleros-v1-juror/SKILL.md",
+      "digest": "sha256:1787c3d4a43fea37e4da5d1028da1bfb2a1bc8059414079bfe0c8f5f741630e0"
     },
     {
       "name": "openclaw-skill",
       "type": "skill-md",
       "description": "OpenClaw integration for Kleros skills — install and manage skills via the clawhub CLI",
       "url": "https://skills.kleros.io/openclaw-skill/SKILL.md",
-      "digest": "sha256:fe9367107edb6dd6b37499cf2cde7f4d14503397ec9f9fe9abf419e83fbbd26f"
+      "digest": "sha256:4b788ee7df3ec1d372d9cd0910c9963ac4a9d004cba570e57f5af1c0d4513784"
     },
     {
       "name": "kleros-feedback",
       "type": "skill-md",
       "description": "Report problems, confusion, coverage gaps, or praise about any Kleros skill directly to maintainers via a structured GitHub issue (agent-feedback label)",
       "url": "https://skills.kleros.io/feedback/SKILL.md",
-      "digest": "sha256:6cfc7766593e521112aab56ce767e9713ee70afc4bb0dd8658b5302040173213"
+      "digest": "sha256:ba9a56f90c3f54098ba8850f66d6217e7d24d53ac65861c0eb85f622693edfb7"
     }
   ]
 }

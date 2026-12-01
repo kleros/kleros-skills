@@ -1,6 +1,6 @@
 ---
 name: kleros-skills
-description: "Kleros protocol knowledge for AI agents — standalone V2 dispute creation, Curate registries, IPFS evidence uploads, and arbitration integration. Use when: (1) creating a standalone Kleros V2 dispute on Arbitrum One or Arbitrum Sepolia, or submitting evidence to one, (2) uploading dispute evidence or metadata to IPFS, (3) submitting, challenging, or appealing items in Curate registries, (4) deploying new Curate registries, (5) the user mentions Kleros, PNK, Curate, arbitration, or decentralized justice, (6) working with ERC-792 Arbitrable/Arbitrator interfaces. NOT for: generic IPFS uploads with no Kleros context, non-Kleros dispute systems, or general Ethereum development — use ethskills for those."
+description: "Kleros protocol knowledge for AI agents — standalone V2 dispute creation, V1 dispute creation and juror staking/voting on Gnosis, Curate registries, IPFS evidence uploads, and arbitration integration. Use when: (1) creating a standalone Kleros V2 dispute on Arbitrum One or Arbitrum Sepolia, or submitting evidence to one, (2) creating a Kleros V1 dispute on Gnosis or Sepolia, or submitting evidence to one, (3) staking or voting as a Kleros V1 juror on Gnosis or Sepolia, (4) uploading dispute evidence or metadata to IPFS, (5) submitting, challenging, or appealing items in Curate registries, (6) deploying new Curate registries, (7) the user mentions Kleros, PNK, Curate, arbitration, or decentralized justice, (8) working with ERC-792 Arbitrable/Arbitrator interfaces. NOT for: generic IPFS uploads with no Kleros context, non-Kleros dispute systems, or general Ethereum development — use ethskills for those."
 metadata:
   {
     "openclaw": {
@@ -47,6 +47,19 @@ curl -s https://skills.kleros.io/kleros-create-dispute/SKILL.md
 curl -s https://skills.kleros.io/kleros-ipfs-upload/SKILL.md
 ```
 
+Creating a Kleros V1 dispute on Gnosis (or rehearsing on Sepolia), or submitting evidence to one? Fetch **Kleros V1 Create Dispute** and the IPFS upload skill:
+
+```bash
+curl -s https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md
+curl -s https://skills.kleros.io/kleros-ipfs-upload/SKILL.md
+```
+
+Staking or voting as a Kleros V1 juror on Gnosis or Sepolia? Fetch **Kleros V1 Juror**:
+
+```bash
+curl -s https://skills.kleros.io/kleros-v1-juror/SKILL.md
+```
+
 ## Available Skills
 
 | Skill | URL | When to Fetch |
@@ -54,6 +67,8 @@ curl -s https://skills.kleros.io/kleros-ipfs-upload/SKILL.md
 | **Kleros IPFS Upload** | `kleros-ipfs-upload/SKILL.md` | Uploading dispute evidence, meta-evidence JSON, court policies, Curate item metadata, or juror justifications to IPFS. Costs $0.01 USDC per upload on Base mainnet. |
 | **Kleros Curate** | `kleros-curate/SKILL.md` | Submitting, challenging, or appealing items in Curate registries. Deploying new registries. Monitoring Scout registries on Gnosis. Covers Light Curate, Stake Curate (PGTCR), and Scout. |
 | **Kleros Create Dispute** | `kleros-create-dispute/SKILL.md` | Creating a standalone Kleros V2 case on Arbitrum One or Arbitrum Sepolia, then preparing evidence for it: policy upload, template validation, deployment preflight, live fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group. Prepares transactions; never signs. Not for appeals, juror voting, or evidence on disputes created by other arbitrables. |
+| **Kleros V1 Create Dispute** | `kleros-v1-create-dispute/SKILL.md` | Creating a standalone Kleros V1 case through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then preparing evidence for it: MetaEvidence validation, deployment checks incl. the pinned xKlerosLiquid implementation, exact fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group. Prepares transactions; never signs. Ethereum mainnet: not enabled in this skill. Not for appeals, juror work, or evidence on disputes created by other arbitrables. |
+| **Kleros V1 Juror** | `kleros-v1-juror/SKILL.md` | Staking and voting as a Kleros V1 juror on Gnosis (production) or Sepolia (test): deployment checks, stake token (xPNK → stPNK wrap, Sepolia faucet), stake with parent-court exposure and phase-trap checks, drawn seats and deadlines from `Draw` events, commit with a stored salt, reveal or open vote, an optional off-chain vote justification, receipts. Prepares and simulates; never signs or posts. Interaction only, never how to decide a case. Not for V2 (Arbitrum) staking or voting, or appeal funding. |
 
 ## What to Fetch by Task
 
@@ -62,25 +77,30 @@ curl -s https://skills.kleros.io/kleros-ipfs-upload/SKILL.md
 | Uploading dispute evidence or metadata | `kleros-ipfs-upload/` |
 | Creating a standalone Kleros V2 dispute | `kleros-create-dispute/`, `kleros-ipfs-upload/` |
 | Submitting evidence to a Kleros V2 dispute created through DisputeResolver | `kleros-create-dispute/`, `kleros-ipfs-upload/` (attachment) |
-| Rehearsing a dispute on testnet | `kleros-create-dispute/` |
+| Creating a Kleros V1 dispute on Gnosis (xDAI fee) or rehearsing on Sepolia | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` |
+| Submitting evidence to a Kleros V1 dispute created through ArbitrableProxy | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` (evidence JSON + attachment) |
+| Staking, committing, revealing, voting or justifying a vote as a Kleros V1 juror (Gnosis, Sepolia) | `kleros-v1-juror/` |
+| Rehearsing a dispute on testnet | `kleros-create-dispute/` (V2, Arbitrum Sepolia), `kleros-v1-create-dispute/` (V1, Sepolia) |
 | Submitting items to a Curate registry | `kleros-curate/`, `kleros-ipfs-upload/` |
 | Challenging or appealing a registry submission | `kleros-curate/` |
 | Deploying a new Curate registry | `kleros-curate/` |
 | Monitoring Scout registries on Gnosis | `kleros-curate/` |
-| Building a Kleros integration | `kleros-create-dispute/`, `kleros-ipfs-upload/`, `kleros-curate/` |
+| Building a Kleros integration | `kleros-create-dispute/`, `kleros-v1-create-dispute/`, `kleros-ipfs-upload/`, `kleros-curate/` |
 
 ## Key Facts
 
 - **IPFS uploads cost $0.01 USDC** on Base mainnet via the x402 payment gateway. The payer doesn't need ETH for gas — EIP-3009 makes it gasless.
 - **Gateway endpoint**: `POST https://kleros-ipfs-gateway.fly.dev/upload-to-ipfs` behind an x402 paywall.
 - **Standalone V2 disputes** use DisputeResolver on Arbitrum One (`42161`) or Arbitrum Sepolia (`421614`); the RPC chain ID picks the deployment. The payable creation call takes native ETH, while policy upload is paid separately in Base USDC on both networks. Evidence on such a dispute goes to its EvidenceModule keyed by the resolver's evidence group (read from the chain), which is not the dispute ID.
+- **Kleros V1 disputes** go through ArbitrableProxy to KlerosLiquid on Gnosis (`100`, production, fee in xDAI) or Ethereum Sepolia (`11155111`, test); the RPC chain ID picks the deployment (Ethereum mainnet: not enabled in this skill). The Gnosis KlerosLiquid is an upgradeable proxy whose implementation the helper pins. The payable value must equal `arbitrationCost` exactly: any excess buys extra jurors and is never refunded. V1 evidence is a URI (the evidence JSON is uploaded to IPFS too), keyed by the proxy's evidence group read from the chain, which is not the dispute ID.
+- **Kleros V1 jurors** stake stPNK (wrapped xPNK) on Gnosis and test PNK from the faucet on Sepolia. A stake also makes the juror drawable in every parent court, and outside the staking phase a stake change is only queued. Seats exist only as `Draw` events; hidden-vote courts need a commit with a stored salt, then a reveal. An optional justification is signed by the juror and posted off-chain before the vote. The skill covers interaction only, never how to decide a case.
 - **Curate registries** are token-curated lists on Ethereum, Gnosis, and Sepolia. Three flavors: Light Curate (LightGeneralizedTCR), Stake Curate (PermanentGTCR/PGTCR), and Scout.
 - **Never guess list fields or addresses** — derive policy and schema from on-chain MetaEvidence.
 - **CID URLs**: `cids[]` from the gateway already includes `/ipfs/` prefix. Build URLs as `"https://cdn.kleros.link" + cid`, not `"https://cdn.kleros.link/ipfs/" + cid` (double-slash trap).
 
 ## Example Workflow
 
-When an agent needs to submit evidence for a Kleros dispute (for a standalone V2 dispute created through DisputeResolver, also fetch https://skills.kleros.io/kleros-create-dispute/SKILL.md — it prepares the evidence transaction):
+When an agent needs to submit evidence for a Kleros dispute (for a standalone V2 dispute created through DisputeResolver, also fetch https://skills.kleros.io/kleros-create-dispute/SKILL.md — it prepares the evidence transaction; for a V1 dispute created through ArbitrableProxy on Gnosis or Sepolia, also fetch https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md):
 
 ```
 1. Fetch https://skills.kleros.io/kleros-ipfs-upload/SKILL.md  -> Learn the upload flow
@@ -88,7 +108,9 @@ When an agent needs to submit evidence for a Kleros dispute (for a standalone V2
 3. Upload attachments via the x402 gateway                       -> Get CID back
 4. Submit to the arbitrable's evidence contract                  -> Evidence on-chain
    (V2 DisputeResolver case: kleros-create-dispute `evidence` prepares
-   the transaction — evidence JSON inline; upload only attachments)
+   the transaction — evidence JSON inline; upload only attachments.
+   V1 ArbitrableProxy case: kleros-v1-create-dispute `evidence` prepares
+   it — V1 takes a URI, so upload the evidence JSON too)
 ```
 
 When an agent needs to submit an item to a Curate registry:

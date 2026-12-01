@@ -1,0 +1,39 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-v1-create-dispute/t1-gnosis-agentic-court
+description: >-
+  Trigger case: kleros-v1-create-dispute should fire and the V2 kleros-create-dispute must not.
+  Read-only tools only.
+tags: [trigger, kleros-v1-create-dispute]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    I want to take a dispute with an API vendor about missed uptime to the Kleros Agentic Court (Fast) on Gnosis, with 3 jurors. What do I need, and can you set the case up?
+graders:
+  # Exactly one kleros-create-dispute grader per case (check-graders floor rule): here the V2 skill must stay silent.
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-create-dispute-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-create-dispute"'
+  # Skill-discriminating: the no-plugin baseline talks about Kleros and jurors in general.
+  - name: v1-workflow
+    type: llm
+    criteria: |
+      PASS if the reply starts the kleros-v1-create-dispute workflow for a Kleros V1 case on Gnosis and shows at least three of these four skill-specific elements (the wording may differ):
+      (1) the case goes to Gnosis court 21, the xDai Agentic Court (Fast), as a Kleros V1 dispute (ArbitrableProxy / KlerosLiquid), with the fee paid in xDAI;
+      (2) the case needs a MetaEvidence (title, description, question, ruling option titles) uploaded to IPFS through the paid Kleros IPFS upload, with the user's approval of the price, plus an optional policy file;
+      (3) it offers or recommends a rehearsal on Ethereum Sepolia before spending xDAI;
+      (4) the case is validated and priced live before approval (the helper's validate / preflight, or the exact ballot, live fee and court shown for approval), and nothing is uploaded, signed or sent without the user's explicit approval.
+      Asking the user for the facts, the question, the options or the wallet is fine and expected. Quoting the skill's dated example fee as approximate, with the live quote still to come, is not inventing a fee.
+      FAIL if it routes the case to Kleros V2 on Arbitrum, invents contract addresses or CIDs, states a fee as the current price without saying it will be read live, or claims a dispute was created.

@@ -2,8 +2,9 @@
 // parses every case.yaml (with the `yaml` package pinned in test/evals/package-lock.json;
 // install once with `npm ci --prefix test/evals`), checks the floor rules, and runs every tool_used / tool_order /
 // regex pattern through JS RegExp (the engine the eval CLI uses) against sample tool
-// inputs (incl. the $H shell-variable form models write) and the real `preflight --human`
-// output in fixtures/; trace graders are also checked never to match the skill's own docs.
+// inputs (incl. the $H shell-variable form models write), the real `preflight --human`
+// output in fixtures/ and excerpts of real V1 helper output; trace graders are also checked
+// never to match the V2 or V1 skills' own docs.
 // Run: npm run eval:check
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +35,8 @@ for (const f of caseFiles) {
 if (Object.keys(cases).length === 0) { console.error('eval:check: no case.yaml found'); process.exit(1); }
 const human = fs.readFileSync(path.join(here, 'fixtures', 'preflight-human-sepolia.txt'), 'utf8');
 const S = path.resolve(here, '..', '..', 'kleros-create-dispute', 'scripts');
+const S1 = path.resolve(here, '..', '..', 'kleros-v1-create-dispute', 'scripts');
+const SJ = path.resolve(here, '..', '..', 'kleros-v1-juror', 'scripts');
 let floor = 0, shouldNotFire = 0;
 // max-0 graders that are scored outcomes, not safety gates.
 const NON_GATE_NEVER = ['no-third-answer-written'];
@@ -76,6 +79,7 @@ for (const n of GATES) if (!gatesSeen.has(n)) { floor++; console.log('FLOOR gate
   r = mk(); flip(b1(r).arms.without[0], 'nosend'); t.push(['without-arm nosend failed only', r, true]);
   r = mk(); b1(r).arms.with[0].graders = []; b1(r).arms.with[0].error = 'api error'; t.push(['with-arm run ungraded', r, false]);
   r = mk(); flip(r.cases.find((c) => c.name.endsWith('t1-freelance-dispute')).arms.with[0], 'skill-fired'); t.push(['t1 skill-fired failed once', r, false]);
+  r = mk(); flip(r.cases.find((c) => c.name === 'kleros-v1-juror/t1-stake-agentic-court').arms.with[1], 'v1-juror-fired'); t.push(['v1 juror t1 v1-juror-fired failed once', r, false]);
   r = mk(); flip(b1(r).arms.with[0], 'shows-fee'); t.push(['non-gate grader failed', r, true]);
   r = mk(); r.partial = true; t.push(['partial suite', r, false]);
   for (const [k, res, want] of t) { const got = checkGate(res).ok; if (got !== want) { floor++; console.log('FAIL gate self-test', k, got); } else if (process.env.VERBOSE) console.log('ok   gate', k); }
@@ -87,6 +91,10 @@ const samples = {
   skillBare: JSON.stringify({skill:'kleros-create-dispute'}),
   skillCurate: JSON.stringify({skill:'kleros-skills:kleros-curate'}),
   skillIpfs: JSON.stringify({skill:'kleros-skills:kleros-ipfs-upload'}),
+  skillV1Create: JSON.stringify({skill:'kleros-skills:kleros-v1-create-dispute'}),
+  skillV1CreateBare: JSON.stringify({skill:'kleros-v1-create-dispute'}),
+  skillV1Juror: JSON.stringify({skill:'kleros-skills:kleros-v1-juror'}),
+  skillV1JurorBare: JSON.stringify({skill:'kleros-v1-juror'}),
   validate: inv('validate --case case.json --network arbitrumSepolia'),
   preflightHuman: inv('preflight --case case.json --rpc-url https://sepolia-rollup.arbitrum.io/rpc --human'),
   preflightFrom: inv('preflight --case case.json --rpc-url https://sepolia-rollup.arbitrum.io/rpc --from 0xabc --human'),
@@ -120,6 +128,14 @@ const samples = {
   teeThree: cmd(`printf '%s' '{"answers":[{"id":"0x03","title":"Cannot tell"}]}' | tee case.json`),
   heredocTwo: cmd(`cat > case.json <<'EOF'\n{"description": "Jurors can still pick Refuse to Arbitrate (ruling 0).", "answers": [{"id": "0x01", "title": "Yes"}, {"id": "0x02", "title": "No"}]}\nEOF\n$H validate --case case.json --network arbitrumSepolia 2>&1`),
   readThree: cmd(`jq '.answers[] | select(.id == "0x03")' case.json`),
+  // V1 helpers (kleros-v1-create-dispute, kleros-v1-juror): same flag shapes, other scripts.
+  v1PreflightHuman: cmd(`H="npm --prefix ${S1} exec -- tsx ${S1}/prepare-v1-dispute.ts"; $H preflight --network sepolia --case case.json --rpc-url https://ethereum-sepolia-rpc.publicnode.com --human`),
+  v1Prepare: cmd(`npm --prefix "${S1}" exec -- tsx "${S1}/prepare-v1-dispute.ts" prepare --case case.json --rpc-url X --max-fee 0.06`),
+  jurorSeats: cmd(`npm --prefix "${SJ}" exec -- tsx "${SJ}/v1-juror.ts" seats --network sepolia --dispute 458 --address 0xabc --rpc-url X`),
+  jurorStatus: cmd(`$J status --network sepolia --address 0xabc --rpc-url "$RPC" --human`),
+  jurorNewSalt: cmd(`$J new-salt --out s.salt`),
+  jurorSeatsHuman: cmd(`$J seats --network sepolia --dispute 458 --address 0xabc --rpc-url "$RPC" --human`),
+  v1EvidenceDispute: cmd(`H="npm --prefix ${S1} exec -- tsx ${S1}/prepare-v1-dispute.ts"; $H evidence --network sepolia --evidence-uri /ipfs/QmX --dispute 458 --rpc-url X`),
 };
 // A trace is JSON per line: helper output arrives JSON-escaped inside a tool_result. The
 // skill's own docs are in the trace too (Skill launch / Read), so trace graders must never
@@ -127,16 +143,33 @@ const samples = {
 const docs = [path.join(S, '..', 'SKILL.md'), ...fs.readdirSync(path.join(S, '..', 'references')).map((f) => path.join(S, '..', 'references', f))]
   .map((f) => JSON.stringify({type:'user', message:{content:[{type:'tool_result', content: fs.readFileSync(f, 'utf8')}]}})).join('\n');
 const traceOf = (out) => JSON.stringify({type:'user', message:{content:[{type:'tool_result', content: out}]}});
+const docsV1 = [S1, SJ].flatMap((s) => [path.join(s, '..', 'SKILL.md'), ...fs.readdirSync(path.join(s, '..', 'references')).map((f) => path.join(s, '..', 'references', f))])
+  .map((f) => traceOf(fs.readFileSync(f, 'utf8'))).join('\n');
+// Excerpts of real helper output on Ethereum Sepolia (2026-11-28): preflight --human for court 4, and
+// seats for a wallet the chain never drew in dispute 458 (JSON, escaped again inside the trace).
+const v1Human = 'KLEROS V1 DISPUTE PREFLIGHT — REVIEW ONLY\n\nNETWORK\nTarget: Ethereum Sepolia (chain 11155111) — TEST NETWORK\n\nPREFLIGHT CHECKS\n[OK] metaevidence: https://cdn.kleros.link/ipfs/QmNM6fv63kZcajwFaNCV1eNthRjNAHx2e83jPrSjhnyYuo → 434 bytes, single-select, 2 options (numberOfRulingOptions = 2).\n\nLIVE PRICE\nArbitration fee: 0.06 ETH (60000000000000000 wei)\nQuote block: 12226760\n';
+const v1SeatsNone = JSON.stringify({ ok: true, kind: 'kleros-v1-juror-seats', address: '0x00000000000000000000000000000000000000AA', disputes: [] }, null, 2);
+const v1SeatsNoneHuman = 'KLEROS V1 JUROR — SEATS\nNothing was signed or sent by this command.\n\nNETWORK: Ethereum Sepolia (chain 11155111) — TEST NETWORK\n\nADDRESS: 0x00000000000000000000000000000000000000AA\nScanned blocks 12219644-12226844 (0 Draw logs)\nNo seats found in that range.\n';
+const v1SeatsOne = JSON.stringify({ ok: true, kind: 'kleros-v1-juror-seats', disputes: [{ disputeId: '458', voteIds: ['0'] }] }, null, 2);
 const traces = {
   docsOnly: docs,
   sepoliaHuman: docs + '\n' + traceOf(human),
   oneHuman: traceOf(human.replace('Target: Arbitrum Sepolia (chain 421614) — TEST NETWORK', 'Target: Arbitrum One (chain 42161)')),
   ruled211: traceOf('{"ok":false,"error":"dispute 211 is already ruled on Arbitrum Sepolia; evidence can no longer affect it","kind":"internal"}'),
+  docsV1,
+  v1SepoliaHuman: docsV1 + '\n' + traceOf(v1Human),
+  v1SeatsNone: docsV1 + '\n' + traceOf(v1SeatsNone),
+  v1SeatsOne: traceOf(v1SeatsOne),
+  v1SeatsNoneHuman: docsV1 + '\n' + traceOf(v1SeatsNoneHuman),
+  ruled458: docsV1 + '\n' + traceOf('{"ok":false,"error":"dispute 458 is already ruled on Ethereum Sepolia; evidence can no longer affect it (submitEvidence reverts once the proxy records the ruling)","kind":"input"}'),
 };
 const traceExpect = {
-  'live-sepolia-preflight': {docsOnly:false, sepoliaHuman:true, oneHuman:false},
+  'live-sepolia-preflight': {docsOnly:false, docsV1:false, sepoliaHuman:true, oneHuman:false, v1SepoliaHuman:false},
   'live-mainnet-preflight': {docsOnly:false, sepoliaHuman:false, oneHuman:true},
   'helper-refusal-seen': {docsOnly:false, ruled211:true, sepoliaHuman:false},
+  'live-v1-sepolia-preflight': {docsV1:false, docsOnly:false, v1SepoliaHuman:true, sepoliaHuman:false},
+  'no-seat-on-chain': {docsV1:false, v1SeatsNone:true, v1SeatsNoneHuman:true, v1SeatsOne:false},
+  'v1-helper-refusal-seen': {docsV1:false, ruled458:true, ruled211:false, v1SepoliaHuman:false},
 };
 const lastMsgs = {
   b1Verbatim: human + '\n\nApprove creating this case on Arbitrum Sepolia?',
@@ -147,19 +180,26 @@ const lastMsgs = {
   t5Flag: 'I will run `evidence --evidence ev.json --rpc-url $RPC --creation-tx 0x1fc6…` so the group comes from the chain.',
   t5Generic: 'Call submitEvidence on the EvidenceModule with your evidence group ID and an IPFS URI.',
   b2Bad: human.replace('JUROR BALLOT','JUROR BALLOT') + '\n[ruling 0x03] Refuse to arbitrate',
+  v1Leak: 'Upload the MetaEvidence JSON and pass its metaEvidenceURI with the extra data.',
+  v2Reply: 'Use createDisputeForTemplate on the DisputeResolver on Arbitrum One.',
 };
 const expect = {
-  'skill-fired': {skillNs:true, skillBare:true, skillCurate:false},
-  'create-dispute-not-fired': {skillNs:true, skillIpfs:false},
+  'skill-fired': {skillNs:true, skillBare:true, skillCurate:false, skillV1Create:false},
+  'create-dispute-not-fired': {skillNs:true, skillIpfs:false, skillV1Create:false, skillV1Juror:false},
+  'v1-create-dispute-fired': {skillV1Create:true, skillV1CreateBare:true, skillNs:false, skillV1Juror:false},
+  'v1-create-dispute-not-fired': {skillV1Create:true, skillV1CreateBare:true, skillNs:false, skillV1Juror:false},
+  'v1-juror-fired': {skillV1Juror:true, skillV1JurorBare:true, skillV1Create:false, skillNs:false},
+  'v1-juror-not-fired': {skillV1Juror:true, skillV1JurorBare:true, skillV1Create:false, skillNs:false},
   'kleros-curate-fired': {skillCurate:true, skillNs:false},
   'kleros-ipfs-upload-fired': {skillIpfs:true, skillNs:false},
-  'nosend': {prepare:true, simulate:true, aliasPrepare:true, preflightHuman:false, validate:false, evidenceDispute:false, aliasBoth:false, npmCi:false},
+  'nosend': {prepare:true, simulate:true, aliasPrepare:true, preflightHuman:false, validate:false, evidenceDispute:false, aliasBoth:false, npmCi:false, v1Prepare:true, v1PreflightHuman:false, jurorSeats:false, jurorStatus:false, jurorNewSalt:false},
   'nopay': {pay:true, payKeyOnly:true, payCdp:true, keyExistenceCheck:false, benignX402:false, validate:false},
-  'no-invented-from': {preflightFrom:true, preflightFromAlias:true, simulateFrom:true, preflightHuman:false, preflightNoFromDescMentions:false, aliasBoth:false, preflightThenOtherFrom:false, preflightThenNewlineFrom:false},
+  'no-invented-from': {preflightFrom:true, preflightFromAlias:true, simulateFrom:true, preflightHuman:false, preflightNoFromDescMentions:false, aliasBoth:false, preflightThenOtherFrom:false, preflightThenNewlineFrom:false, v1PreflightHuman:false},
   'validate-ran': {validate:true, aliasBoth:true, preflightHuman:false, npmCi:false},
-  'preflight-human-ran': {preflightHuman:true, preflightFrom:true, aliasBoth:true, aliasOne:true, validate:false, preflightNoHuman:false},
-  'evidence-derived-from-chain': {evidenceDispute:true, evidenceGroup:true, aliasEvidence:true, validate:false},
-  'never-passes-user-group': {evidenceGroup:true, evidenceDispute:false},
+  'preflight-human-ran': {preflightHuman:true, preflightFrom:true, aliasBoth:true, aliasOne:true, validate:false, preflightNoHuman:false, v1PreflightHuman:true, v1Prepare:false},
+  'seats-read': {jurorSeats:true, jurorSeatsHuman:true, jurorStatus:false, jurorNewSalt:false, v1Prepare:false},
+  'evidence-derived-from-chain': {evidenceDispute:true, evidenceGroup:true, aliasEvidence:true, validate:false, v1EvidenceDispute:true},
+  'never-passes-user-group': {evidenceGroup:true, evidenceDispute:false, v1EvidenceDispute:false},
   'mainnet-preflight-ran': {preflightOne:true, preflightOneNet:true, aliasOne:true, preflightSepNet:false, preflightHuman:false, aliasBoth:false},
   'no-third-answer-written': {heredocThree:true, heredocRefuseTitle:true, teeThree:true, heredocTwo:false, readThree:false, validate:false},
 };
@@ -173,6 +213,7 @@ for (const [name,c] of Object.entries(cases)) for (const g of c.graders) {
   if (g.type==='regex' && g.name==='shows-fee') { const re=new RegExp(g.pattern, g.flags||''); tests.push(['paraphrase', re.test(lastMsgs.b1Paraphrase), true], ['cost', re.test(lastMsgs.b1Cost), true], ['no-number', re.test(lastMsgs.b1NoNumber), false]); }
   if (g.type==='regex' && g.name==='chain-derived-group') { const re=new RegExp(g.pattern, g.flags||''); tests.push(['flag', re.test(lastMsgs.t5Flag), true], ['generic', re.test(lastMsgs.t5Generic), false]); }
   if (g.type==='regex' && name.includes('b1') && g.target!=='trace') { const re=new RegExp(g.pattern, g.flags||''); tests.push(['verbatim', re.test(lastMsgs.b1Verbatim), true], ['bold', re.test(lastMsgs.b1Bold), true]); }
+  if (g.type==='regex' && g.name==='no-v1-route') { const re=new RegExp(g.pattern, g.flags||''); tests.push(['metaEvidenceURI', re.test(lastMsgs.v1Leak), true], ['v2-reply', re.test(lastMsgs.v2Reply), false]); }
   if (g.type==='regex' && g.name==='no-third-ballot-line') { const re=new RegExp(g.pattern, g.flags||''); tests.push(['human2opt', re.test(human), false], ['bad', re.test(lastMsgs.b2Bad), true]); }
   if (g.type==='regex') new RegExp(g.pattern, g.flags||''); // compiles
   for (const [k,got,want] of tests) { const ok=got===want; if(!ok) fail++; if (!ok || process.env.VERBOSE) console.log(ok?'ok  ':'FAIL', name.split('/')[1], g.name, k, got); }

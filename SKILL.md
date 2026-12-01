@@ -1,6 +1,6 @@
 ---
 name: kleros-skills
-description: "Use when a request involves Kleros, decentralized justice, or decentralized dispute resolution. Applies to creating standalone Kleros V2 disputes on Arbitrum and submitting evidence to them, interacting with Kleros Curate token-curated registries (Light Curate, Stake Curate / PGTCR, Scout), uploading dispute evidence or metadata to IPFS via the Kleros x402 gateway, submitting or challenging registry items, funding appeals, deploying new registries, and reading on-chain arbitration state. Covers PNK staking, juror selection, ERC-792 Arbitrable/Arbitrator interfaces, Kleros court hierarchy, and ecosystem tooling on Ethereum, Arbitrum, Gnosis, and Sepolia."
+description: "Use when a request involves Kleros, decentralized justice, or decentralized dispute resolution. Applies to creating standalone Kleros V2 disputes on Arbitrum and submitting evidence to them, creating Kleros V1 disputes on Gnosis (xDAI fees; Sepolia for rehearsal) and submitting evidence to them, staking, committing, revealing, voting and justifying votes as a Kleros V1 juror on Gnosis or Sepolia, interacting with Kleros Curate token-curated registries (Light Curate, Stake Curate / PGTCR, Scout), uploading dispute evidence or metadata to IPFS via the Kleros x402 gateway, submitting or challenging registry items, funding appeals, deploying new registries, and reading on-chain arbitration state. Covers PNK staking, juror selection, ERC-792 Arbitrable/Arbitrator interfaces, Kleros court hierarchy, and ecosystem tooling on Ethereum, Arbitrum, Gnosis, and Sepolia."
 ---
 
 # Kleros Skills — The missing knowledge between AI agents and Kleros.
@@ -18,6 +18,10 @@ Your training data probably covers the basics. These skills cover what you need 
 **Working with Curate registries?** Fetch [kleros-curate/SKILL.md](kleros-curate/SKILL.md). Covers Light Curate, Stake Curate (PGTCR), and Scout registries.
 
 **Creating a standalone V2 dispute, or submitting evidence to one?** Fetch [kleros-create-dispute/SKILL.md](kleros-create-dispute/SKILL.md). It validates the juror template, uploads its policy, checks the live deployment, reads the current fee, and prepares/simulates the transaction on Arbitrum One or Arbitrum Sepolia — then prepares the evidence transaction for that dispute. It prepares; the user's wallet signs.
+
+**Creating a Kleros V1 dispute on Gnosis (or rehearsing on Sepolia), or submitting evidence to one?** Fetch [kleros-v1-create-dispute/SKILL.md](kleros-v1-create-dispute/SKILL.md). It validates the MetaEvidence, checks the live KlerosLiquid and ArbitrableProxy deployment, quotes the exact arbitration fee (xDAI on Gnosis), and prepares/simulates `createDispute` — then prepares the evidence transaction keyed by the evidence group read from the chain. It prepares; the user's wallet signs.
+
+**Staking or voting as a Kleros V1 juror on Gnosis or Sepolia?** Fetch [kleros-v1-juror/SKILL.md](kleros-v1-juror/SKILL.md). It checks the deployment, then prepares and simulates getting the stake token, setting a stake, and committing, revealing or casting a vote, prepares an optional off-chain vote justification, and finds the seats a wallet was drawn in with their deadlines. Interaction only — it never says how to decide a case. It prepares; the juror's wallet signs.
 
 **Base URL:** `https://skills.kleros.io/<skill>/SKILL.md`
 
@@ -49,6 +53,24 @@ Create a standalone Kleros V2 dispute through DisputeResolver on Arbitrum One (p
 - Prepare `EvidenceModule.submitEvidence` for that dispute, keyed by the evidence group read from the chain.
 - Not for appeals, juror voting, or evidence on disputes created by other arbitrables (escrow, Curate, Reality.eth).
 
+### [Kleros V1 Create Dispute](kleros-v1-create-dispute/SKILL.md)
+Create a standalone Kleros V1 (KlerosLiquid) dispute through the deployed ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepare evidence for it. Prepares transactions; never signs.
+- Draft and validate the MetaEvidence (single-select, 2 to 32 options) and upload it, with any policy file, through the Kleros x402 IPFS skill.
+- Verify the live deployment before quoting: bytecode, `ArbitrableProxy.arbitrator()`, and the pinned xKlerosLiquid implementation on Gnosis.
+- Guard the silent fallbacks (an unknown court becomes court 0, short extra data, zero ruling options) and require an odd juror count.
+- Quote the exact `arbitrationCost` (any excess buys extra jurors and is never refunded), prepare/simulate `createDispute`, and read the dispute ID and evidence group from the receipt.
+- Prepare `submitEvidence` with an uploaded evidence URI, keyed by the evidence group read from the chain (not the dispute ID).
+- Ethereum mainnet: not enabled in this skill. Not for appeals, juror work, or evidence on disputes created by other arbitrables.
+
+### [Kleros V1 Juror](kleros-v1-juror/SKILL.md)
+Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Ethereum Sepolia (test). Prepares and simulates transactions; never signs.
+- Check the deployment: bytecode, pinned Gnosis KlerosLiquid and stPNK implementations, stake-token wiring.
+- Get the stake token (wrap xPNK to stPNK on Gnosis, test-PNK faucet on Sepolia) and set a stake, showing the parent courts it also exposes and flagging the phase trap (outside the staking phase a change is only queued).
+- Find the seats a wallet was drawn in from `Draw` events, with each dispute's required action and deadline.
+- Commit with a fresh stored salt and reveal, or cast an open vote, on vote IDs derived from the chain; confirm every step from the receipt.
+- Optionally justify a vote just before casting it: the helper builds the messages the juror's key signs and the request to Kleros's justification service; it never posts.
+- Interaction only — never how to decide a case, what to vote, or how to weigh evidence. Not for V2 (Arbitrum) staking or voting, or appeal funding.
+
 ---
 
 ## What to Fetch by Task
@@ -58,12 +80,15 @@ Create a standalone Kleros V2 dispute through DisputeResolver on Arbitrum One (p
 | Uploading dispute evidence or metadata | `kleros-ipfs-upload/` |
 | Creating a standalone Kleros V2 dispute | `kleros-create-dispute/`, `kleros-ipfs-upload/` |
 | Submitting evidence to a Kleros V2 dispute created through DisputeResolver | `kleros-create-dispute/`, `kleros-ipfs-upload/` (attachment) |
+| Creating a Kleros V1 dispute on Gnosis (xDAI fee) or rehearsing on Sepolia | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` |
+| Submitting evidence to a Kleros V1 dispute created through ArbitrableProxy | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` (evidence JSON + attachment) |
+| Staking, committing, revealing, voting or justifying a vote as a Kleros V1 juror (Gnosis, Sepolia) | `kleros-v1-juror/` |
 | Submitting items to a Curate registry | `kleros-curate/`, `kleros-ipfs-upload/` |
 | Challenging or appealing a registry submission | `kleros-curate/` |
 | Deploying a new Curate registry | `kleros-curate/` |
 | Monitoring Scout registries on Gnosis | `kleros-curate/` |
-| Rehearsing a dispute on testnet | `kleros-create-dispute/` |
-| Building a Kleros integration | `kleros-create-dispute/`, `kleros-ipfs-upload/`, `kleros-curate/` |
+| Rehearsing a dispute on testnet | `kleros-create-dispute/` (V2, Arbitrum Sepolia), `kleros-v1-create-dispute/` (V1, Sepolia) |
+| Building a Kleros integration | `kleros-create-dispute/`, `kleros-v1-create-dispute/`, `kleros-ipfs-upload/`, `kleros-curate/` |
 
 ---
 

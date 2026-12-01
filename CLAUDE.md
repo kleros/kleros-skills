@@ -6,7 +6,7 @@ Work style: telegraph; noun-phrases ok; drop filler/grammar; min tokens
 
 Claude Code plugin marketplace containing skills for the Kleros ecosystem. Each skill is a standalone markdown file (`SKILL.md`) inside its own directory, teaching AI agents how to interact with Kleros protocol components.
 
-Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence).
+Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence), `kleros-v1-create-dispute` (Kleros V1 disputes via ArbitrableProxy on Gnosis/Sepolia + evidence), `kleros-v1-juror` (Kleros V1 juror staking, commit, reveal, vote on Gnosis/Sepolia).
 
 ## Commands
 
@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/scripts/` are TypeScript run via `npx tsx` — they have their own `package.json` and a committed `package-lock.json`. Same for `kleros-create-dispute/scripts/`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
+Scripts in `kleros-ipfs-upload/scripts/` are TypeScript run via `npx tsx` — they have their own `package.json` and a committed `package-lock.json`. Same for `kleros-create-dispute/scripts/`, `kleros-v1-create-dispute/scripts/` and `kleros-v1-juror/scripts/`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
 
 ## Claude Code setup
 
