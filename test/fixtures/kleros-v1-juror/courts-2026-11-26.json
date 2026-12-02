@@ -1,5 +1,5 @@
 {
-  "source": "Live reads of KlerosLiquid courts(id) + getSubcourt(id) on 2026-11-26 (Gnosis 0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002, Ethereum Sepolia 0x90992fb4E15ce0C59aEFfb376460Fda4Ee19C879), taken with this skill's court command. Seeds the offline chain model in test/v1-juror-rpc.test.js; governance can change the live values.",
+  "source": "Live reads of KlerosLiquid courts(id) + getSubcourt(id) on 2026-11-26 (Gnosis 0x9C1dA9A04925bDfDedf0f6421bC7EEa8305F9002, Ethereum Sepolia 0x90992fb4E15ce0C59aEFfb376460Fda4Ee19C879). Seeds the offline chain model in test/v1-juror-rpc.test.js; governance can change the live values.",
   "gnosis": {
     "courtCount": 22,
     "courts": {

@@ -7,7 +7,7 @@ gnosis`, or from `stake`'s preview on either network.
 ## Phases and drawing
 
 `phase()` cycles 0 staking → 1 generating → 2 drawing. The staking phase lasts at least
-`minStakingTime` (1 h on Gnosis, 60 s on Ethereum Sepolia), counted from the last phase
+`minStakingTime` (governance-set; `stake` and `status` print the live phase note), counted from the last phase
 change. Drawing happens in the drawing phase, when someone (normally a keeper bot) calls
 the permissionless `drawJurors(disputeID, iterations)`.
 

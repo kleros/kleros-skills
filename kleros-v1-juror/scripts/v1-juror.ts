@@ -410,7 +410,10 @@ export function isTransactionVerdict(error: unknown) {
 }
 
 const errorText = (error: unknown) => [...causeChain(error)].flatMap(texts).join(" | ");
-const isRangeLimit = (error: unknown) => !isPruned(error) && /block range|range (is )?too (large|wide)|max(imum)? (block )?range|too many blocks|more than \d+ (results|logs)|response size|limit exceeded|range limit/i.test(errorText(error));
+// A rate limit ("rate limit exceeded", HTTP 429) is not a range limit: halving the
+// chunk would only multiply the requests to an RPC that is already refusing them.
+const isRateLimited = (error: unknown) => /rate.?limit|too many requests|\b429\b|request rate/i.test(errorText(error));
+const isRangeLimit = (error: unknown) => !isPruned(error) && !isRateLimited(error) && /block range|range (is )?too (large|wide)|max(imum)? (block )?range|too many blocks|more than \d+ (results|logs)|response size|limit exceeded|range limit/i.test(errorText(error));
 const isPruned = (error: unknown) => /pruned|missing trie node|history (is )?(not )?(available|unavailable)/i.test(errorText(error));
 
 // ---------------------------------------------------------------------------
@@ -427,7 +430,9 @@ function registerSecretPart(part: string) {
   let decoded = part;
   try { decoded = decodeURIComponent(part); } catch { /* keep the raw form */ }
   for (const candidate of new Set([part, decoded])) {
-    if (!candidate || NON_SECRET_URL_TOKENS.has(candidate.toLowerCase()) || /^\d{1,7}$/.test(candidate)) continue;
+    // Up to 8 digits so an RPC path holding Sepolia's chain ID, 11155111, cannot
+    // redact that ID out of this helper's own error messages.
+    if (!candidate || NON_SECRET_URL_TOKENS.has(candidate.toLowerCase()) || /^\d{1,8}$/.test(candidate)) continue;
     (candidate.length >= 6 ? secrets : shortSecrets).add(candidate);
   }
 }

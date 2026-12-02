@@ -806,6 +806,20 @@ describe("kleros-v1-juror on-chain behaviour (stubbed RPC)", { skip: skipReason,
     assert.equal(fine.scanned.fromBlock, "995000");
   });
 
+  it("seats: a rate-limited getLogs is a network error, never a range to halve", async () => {
+    const chain = seatsChain(GNOSIS);
+    const handle = chain.handle;
+    chain.handle = (method, params) => {
+      if (method === "eth_getLogs") throw new RpcError(-32005, "rate limit exceeded");
+      return handle(method, params);
+    };
+    const failure = expectJson(await cli(["seats", "--address", JUROR, "--rpc-url", rpcFor(chain)]), 1);
+    assert.equal(failure.kind, "network");
+    // viem's transport may retry the same request; the helper must never shrink the range.
+    const spans = new Set(chain.requests.filter((r) => r.method === "eth_getLogs").map((r) => BigInt(r.params[0].toBlock) - BigInt(r.params[0].fromBlock) + 1n));
+    assert.deepEqual([...spans], [100_000n], "retried with smaller chunks");
+  });
+
   // ---- commit ----------------------------------------------------------------
   const commitChain = (overrides = {}, net = GNOSIS) => v1Chain(net, {
     disputes: { 7: dispute({ court: net === GNOSIS ? 21n : 4n, choices: 2n, period: 1, rounds: [[seat(JUROR), seat(OTHER), seat(JUROR)]] }) },

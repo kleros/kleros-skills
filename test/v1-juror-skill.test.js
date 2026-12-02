@@ -546,5 +546,8 @@ describe("kleros-v1-juror helper behaviour (offline)", { skip: skipReason, concu
     }
     assert.equal(h.redact("see https://gnosisscan.io/tx/0xabc"), "see https://gnosisscan.io/tx/0xabc", "explorer links stay readable");
     assert.equal(h.redact("x https://rpc.ankr.com/gnosis/abcdef123456"), "x https://rpc.ankr.com/<redacted>");
+    // Sepolia's chain ID in an RPC path is not a secret: it must survive in the helper's own messages.
+    h.registerSecretUrl("https://rpc.example.org/v2/11155111/rpc?apikey=KEY123456");
+    assert.equal(h.redact("the RPC chain 11155111 (Ethereum Sepolia), key KEY123456"), "the RPC chain 11155111 (Ethereum Sepolia), key <redacted>");
   });
 });
