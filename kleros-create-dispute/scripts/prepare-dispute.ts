@@ -7,6 +7,7 @@ import {
   ContractFunctionZeroDataError,
   createPublicClient,
   decodeEventLog,
+  decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
   formatEther,
@@ -738,6 +739,49 @@ function networkSummary(network: Network) {
   };
 }
 
+type Prepared = Awaited<ReturnType<typeof prepare>>;
+
+/// Simulate exactly the transaction `prepare` prints: the arguments are decoded
+/// back out of `prepared.data` (and must re-encode to the same bytes), and the
+/// simulation sends `prepared.value` to `prepared.to` — never a re-derived copy.
+/// Only a node verdict on the transaction blocks; anything else (transport, rate
+/// limit, "header not found", unknown method) says nothing about it (m-02).
+async function simulatePrepared(prepared: Prepared, rpcUrl: string, from: Address) {
+  const { functionName, args } = decodeFunctionData({ abi: resolverAbi, data: prepared.data });
+  if (functionName !== "createDisputeForTemplate" || encodeFunctionData({ abi: resolverAbi, functionName, args }) !== prepared.data) {
+    throw new CliError("internal: prepared calldata does not round-trip through createDisputeForTemplate", "internal");
+  }
+  const blocking: string[] = [];
+  let simulation: { from: Address; nextDisputeId: bigint; caseUrlIfCreated: string } | { from: Address; reverted: true; reason: string };
+  try {
+    const simulated = await client(prepared.priced.network, rpcUrl).simulateContract({
+      account: from,
+      address: prepared.to,
+      abi: resolverAbi,
+      functionName,
+      args,
+      value: prepared.value,
+    });
+    simulation = { from, nextDisputeId: simulated.result, caseUrlIfCreated: caseUrl(prepared.priced.network, simulated.result) };
+  } catch (error) {
+    if (!isTransactionVerdict(error)) throw readFailure(error, "", "simulating createDisputeForTemplate");
+    simulation = { from, reverted: true, reason: shortError(error) };
+    blocking.push(`Simulation from ${from} failed: ${shortError(error)}. The transaction would not create a dispute; do not sign.`);
+  }
+  return { simulation, blocking };
+}
+
+/// `--expect-calldata`: the approved preflight's `Calldata`. Calldata depends only
+/// on the case (extra data, template, ruling count), so the same case file always
+/// re-prepares to the same bytes; any difference means the case changed after
+/// approval.
+export function parseExpectedCalldata(raw: string): Hex {
+  if (!/^0x(?:[0-9a-fA-F]{2})+$/.test(raw)) {
+    throw new Error(`--expect-calldata must be the 0x-prefixed hex Calldata line from the approved preflight, got ${JSON.stringify(raw.length > 80 ? `${raw.slice(0, 80)}…` : raw)}`);
+  }
+  return raw.toLowerCase() as Hex;
+}
+
 const courtUrl = (network: Network, courtId: string) => `${network.app}/#/courts/${courtId}`;
 const caseUrl = (network: Network, disputeId: bigint | string) => `${network.app}/#/cases/${disputeId}`;
 
@@ -915,6 +959,21 @@ async function preflight(value: unknown, rpcUrl: string, options: QuoteOptions &
 
 type Preflight = Awaited<ReturnType<typeof preflight>>;
 
+/// Case text in `preflight --human` is shown to the user in a terminal or chat.
+/// C0/C1 control characters (ESC sequences can repaint or hide earlier lines,
+/// CR can overwrite a line) and bidi embedding/override/isolate controls (which
+/// reorder what is displayed) are printed as visible \u{…} escapes. Line breaks
+/// stay, but every continuation line is prefixed with `| `, so case text can
+/// never pass for a section header, a check result or the BLOCKED banner.
+/// The JSON form and the transaction keep the exact text.
+const UNSAFE_DISPLAY = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+export function displayText(value: string, continuation = "   | ") {
+  const escaped = value
+    .replace(/\r\n/g, "\n")
+    .replace(UNSAFE_DISPLAY, (char) => `\\u{${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}}`);
+  return escaped.split("\n").join(`\n${continuation}`);
+}
+
 function formatHumanPreflight(review: Preflight) {
   const lines = [
     "KLEROS V2 DISPUTE PREFLIGHT — REVIEW ONLY",
@@ -931,18 +990,18 @@ function formatHumanPreflight(review: Preflight) {
     ...review.checks.map((check) => `[${check.status.toUpperCase()}] ${check.name}: ${check.detail}`),
     "",
     "CASE",
-    `Title: ${review.case.title}`,
-    `Description: ${review.case.description}`,
-    `Juror question: ${review.case.jurorQuestion}`,
-    `Category: ${review.case.category}`,
-    `Language: ${review.case.language}`,
-    `Schema / template version: ${review.case.schemaVersion} / ${review.case.templateVersion}`,
+    `Title: ${displayText(review.case.title)}`,
+    `Description: ${displayText(review.case.description)}`,
+    `Juror question: ${displayText(review.case.jurorQuestion)}`,
+    `Category: ${displayText(review.case.category)}`,
+    `Language: ${displayText(review.case.language)}`,
+    `Schema / template version: ${displayText(String(review.case.schemaVersion))} / ${displayText(String(review.case.templateVersion))}`,
     "",
     `JUROR BALLOT (${review.case.ballot.length} choices: ruling 0 plus ${review.case.numberOfRulingOptions.toString()} template answers)`,
   ];
   for (const option of review.case.ballot) {
-    lines.push(`[ruling ${option.ruling}] ${option.title}${option.reserved ? "  — reserved by the protocol, not from this template" : ""}`);
-    lines.push(`   ${option.description}`);
+    lines.push(`[ruling ${option.ruling}] ${displayText(option.title)}${option.reserved ? "  — reserved by the protocol, not from this template" : ""}`);
+    lines.push(`   ${displayText(option.description)}`);
   }
   lines.push(
     "",
@@ -1312,7 +1371,7 @@ commands:
   validate   --case <file> --network <name>
   quote      --case <file> --rpc-url <url> [--network <name>] [--max-fee <eth>]
   preflight  --case <file> --rpc-url <url> [--network <name>] [--max-fee <eth>] [--from <address>] [--human]
-  prepare    --case <file> --rpc-url <url> [--network <name>] [--max-fee <eth>]
+  prepare    --case <file> --rpc-url <url> [--network <name>] [--max-fee <eth>] [--expect-calldata <0x…>] [--from <address>]
   simulate   --case <file> --rpc-url <url> --from <address> [--network <name>] [--max-fee <eth>]
   evidence   --evidence <file> --rpc-url <url> (--dispute <id> | --creation-tx <hash>) [--network <name>] [--evidence-group <id>]
   receipt    --tx <hash> --rpc-url <url> [--network <name>] [--dispute <id>]
@@ -1333,7 +1392,7 @@ export const COMMAND_FLAGS: Record<string, { value: readonly string[]; boolean: 
   validate: { value: ["--case", "--network"], boolean: [], required: ["--case", "--network"] },
   quote: { value: ["--case", "--rpc-url", "--network", "--max-fee"], boolean: [], required: ["--case", "--rpc-url"] },
   preflight: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--from"], boolean: ["--human"], required: ["--case", "--rpc-url"] },
-  prepare: { value: ["--case", "--rpc-url", "--network", "--max-fee"], boolean: [], required: ["--case", "--rpc-url"] },
+  prepare: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--expect-calldata", "--from"], boolean: [], required: ["--case", "--rpc-url"] },
   simulate: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--from"], boolean: [], required: ["--case", "--rpc-url", "--from"] },
   evidence: { value: ["--evidence", "--rpc-url", "--network", "--dispute", "--creation-tx", "--evidence-group"], boolean: [], required: ["--evidence", "--rpc-url"] },
   receipt: { value: ["--tx", "--rpc-url", "--network", "--dispute"], boolean: [], required: ["--tx", "--rpc-url"] },
@@ -1407,6 +1466,7 @@ function parseCommandLineUnchecked(argv: readonly string[]) {
   const group = get("--evidence-group");
   const tx = get("--tx");
   const creationTx = get("--creation-tx");
+  const expectCalldata = get("--expect-calldata");
   if (command === "evidence" && dispute === undefined && creationTx === undefined) {
     throw new Error("evidence needs --dispute <court case id> or --creation-tx <hash>");
   }
@@ -1423,6 +1483,7 @@ function parseCommandLineUnchecked(argv: readonly string[]) {
     evidenceGroup: group === undefined ? undefined : parseDecimalId(group, "--evidence-group"),
     tx: tx === undefined ? undefined : parseTxHash(tx, "--tx"),
     creationTx: creationTx === undefined ? undefined : parseTxHash(creationTx, "--creation-tx"),
+    expectCalldata: expectCalldata === undefined ? undefined : parseExpectedCalldata(expectCalldata),
   };
 }
 
@@ -1523,7 +1584,22 @@ async function runCommand(argv: readonly string[]) {
   } else if (command === "prepare") {
     const prepared = await prepare(await readCase(), rpcUrl, quoteOptions);
     const { priced, ...rest } = prepared;
-    output = { ok: true, blocking: [], network: networkSummary(priced.network), checks: priced.checks, ...rest };
+    if (cli.expectCalldata !== undefined && prepared.data.toLowerCase() !== cli.expectCalldata) {
+      // Refuse outright: no transaction is printed, so nothing unapproved can be sent.
+      throw new CliError(`the prepared calldata differs from --expect-calldata (the approved preflight's Calldata): the case file changed after approval. Do not send anything; re-run preflight --human and get a fresh approval.`, "input");
+    }
+    const binding = {
+      calldataMatchesApproved: cli.expectCalldata === undefined ? "not checked: pass --expect-calldata <approved preflight Calldata>" : true,
+    };
+    if (cli.from === undefined) {
+      output = { ok: true, blocking: [], network: networkSummary(priced.network), checks: priced.checks, ...rest, binding };
+    } else {
+      const { simulation, blocking } = await simulatePrepared(prepared, rpcUrl, cli.from);
+      output = blocking.length === 0
+        ? { ok: true, blocking, network: networkSummary(priced.network), checks: priced.checks, ...rest, binding, simulation }
+        // Blocked: withhold to/value/data so a reverting transaction is never handed to a wallet.
+        : { ok: false, blocking, network: networkSummary(priced.network), checks: priced.checks, binding, simulation, warnings: [...prepared.warnings, ...blocking] };
+    }
   } else if (command === "preflight") {
     const review = await preflight(await readCase(), rpcUrl, { ...quoteOptions, from: cli.from });
     if (cli.human) {
@@ -1534,25 +1610,7 @@ async function runCommand(argv: readonly string[]) {
   } else if (command === "simulate") {
     const prepared = await prepare(await readCase(), rpcUrl, quoteOptions);
     const { priced, ...rest } = prepared;
-    const blocking: string[] = [];
-    let simulation: { nextDisputeId: bigint; caseUrlIfCreated: string } | { reverted: true; reason: string };
-    try {
-      const simulated = await client(priced.network, rpcUrl).simulateContract({
-        account: cli.from as Address,
-        address: getAddress(priced.network.resolver),
-        abi: resolverAbi,
-        functionName: "createDisputeForTemplate",
-        args: [prepared.decoded.arbitratorExtraData, priced.result.templateJson, "", prepared.decoded.numberOfRulingOptions],
-        value: prepared.value,
-      });
-      simulation = { nextDisputeId: simulated.result, caseUrlIfCreated: caseUrl(priced.network, simulated.result) };
-    } catch (error) {
-      // Only a node verdict on the transaction blocks; anything else (transport,
-      // rate limit, "header not found", unknown method) says nothing about it (m-02).
-      if (!isTransactionVerdict(error)) throw readFailure(error, "", "simulating createDisputeForTemplate");
-      simulation = { reverted: true, reason: shortError(error) };
-      blocking.push(`Simulation from ${cli.from} failed: ${shortError(error)}. The transaction would not create a dispute; do not sign.`);
-    }
+    const { simulation, blocking } = await simulatePrepared(prepared, rpcUrl, cli.from as Address);
     output = {
       ok: blocking.length === 0,
       blocking,

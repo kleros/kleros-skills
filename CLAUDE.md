@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/scripts/` are TypeScript run via `npx tsx` — they have their own `package.json` and a committed `package-lock.json`. Same for `kleros-create-dispute/scripts/`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
+Scripts in `kleros-ipfs-upload/scripts/` and `kleros-create-dispute/scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
 
 ## Claude Code setup
 

@@ -21,8 +21,11 @@ const NETWORKS = [
   { chainId: "42161", core: "0x991d2df165670b9cac3B022f4B68D65b664222ea", resolver: "0xb5526D022962A1fFf6eD32C93e8b714c901F4323", evidenceModule: "0x48e052B4A6dC4F30e90930F1CeaAFd83b3981EB3" },
   { chainId: "421614", core: "0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479", resolver: "0xed31bEE8b1F7cE89E93033C0d3B2ccF4cEb27652", evidenceModule: "0xA88A9a25cE7f1d8b3941dA3b322Ba91D009E1397" },
 ];
-// m-14: path-independent and pinned to the lockfile's tsx (a bare `npx tsx` outside scripts/ fetches tsx@latest).
-const INVOKE = 'npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts"';
+// m-14 + launch hardening: path-independent, the lockfile's tsx loaded straight into
+// node (no `npm exec`/`npx`, which put the working folder's node_modules/.bin on PATH
+// and resolve packages from it), and the skill's own tsconfig (a working-folder
+// tsconfig `paths` entry could otherwise swap viem). Behaviour: helper-launch.test.js.
+const INVOKE = 'NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts"';
 const COMMANDS = ["validate", "quote", "preflight", "prepare", "simulate", "evidence", "receipt"];
 
 // Documentation drift. Everything below is about prose (SKILL.md) or the
@@ -60,9 +63,23 @@ describe("kleros-create-dispute", () => {
   });
 
   it("m-14 runs the helper by skill path with the locked tsx, never a bare npx from cwd", () => {
-    assert.ok(skill.includes('npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"'), "install must target the skill's scripts dir");
+    assert.ok(skill.includes('npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"'), "install must target the skill's scripts dir, without lifecycle scripts");
     assert.match(skill, /`\$\{CLAUDE_SKILL_DIR\}` is the directory containing this SKILL\.md/);
     assert.doesNotMatch(skill, /npx tsx\s+["$\w]/, "npx outside scripts/ installs an unpinned tsx@latest");
+    assert.doesNotMatch(skill, /npm\s+(?:--prefix\s+\S+\s+)?exec\s+--|exec -- tsx/, "npm exec puts the working folder's node_modules/.bin on PATH");
+  });
+
+  it("documents the approval binding and the sandbox-retry limits", () => {
+    assert.ok(skill.includes(`${INVOKE} prepare   --case CASE --rpc-url RPC [--max-fee ETH] [--expect-calldata 0x...] [--from 0x...]`));
+    assert.match(skill, /prepare --max-fee <approved arbitrationCost> --expect-calldata <approved\s+Calldata> --from <wallet>/);
+    assert.match(skill, /only if the user explicitly approves that\s+retry: never automatically, and never to get past a check that blocked/);
+    assert.doesNotMatch(skill, /ask the user to approve the\s+unsandboxed retry/, "old blanket retry wording");
+  });
+
+  it("ships a skill-owned tsconfig with no paths or baseUrl", () => {
+    const tsconfig = JSON.parse(fs.readFileSync(path.join(skillDir, "scripts", "tsconfig.json"), "utf8"));
+    assert.deepEqual(Object.keys(tsconfig.compilerOptions ?? {}).filter((key) => /paths|baseUrl|rootDirs/i.test(key)), []);
+    assert.equal(tsconfig.extends, undefined, "no extends: it must not pull in another config");
   });
 
   it("routes policy uploads and feedback instead of restating them", () => {
@@ -631,6 +648,6 @@ describe("kleros-create-dispute helper behaviour", { skip: skipReason, concurren
   // n-10: a file property, not behaviour. (n-11, EIP-1559 fees: behaviour-tested
   // in create-dispute-rpc.test.js — preflight never calls eth_gasPrice.)
   it("n-10 no node shebang on the .ts helper", async () => {
-    assert.ok(!helper.startsWith("#!"), "the helper is run with npx tsx, not executed directly");
+    assert.ok(!helper.startsWith("#!"), "the helper is run through node --import tsx/loader, not executed directly");
   });
 });

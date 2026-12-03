@@ -588,6 +588,74 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
     assert.ok(output.warnings.some((warning) => /^Evidence for this case cannot be submitted through this skill until it is updated: .*now runs implementation 0x1111111111111111111111111111111111111111/.test(warning)), output.warnings.join("\n"));
   });
 
+  // ---- approval binding (prepare --expect-calldata / --from) -----------------
+  it("prepare --expect-calldata: the approved preflight Calldata re-prepares byte for byte; a changed case is refused with no transaction", async () => {
+    const chain = klerosChain(SEPOLIA);
+    const review = expectJson(await cli(["preflight", "--case", caseFile, "--rpc-url", rpcFor(chain)]), 0);
+    const approved = review.transaction.calldata;
+    let output = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", rpcFor(chain), "--expect-calldata", approved.toUpperCase().replace(/^0X/, "0x")]), 0);
+    assert.equal(output.data, approved);
+    assert.equal(output.binding.calldataMatchesApproved, true);
+    // Without the flag the output says the binding was not checked.
+    output = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", rpcFor(chain)]), 0);
+    assert.match(output.binding.calldataMatchesApproved, /^not checked/);
+    // The case file is edited after approval (one more juror): refused, exit 1, nothing to send.
+    const edited = path.join(dir, "case-edited.json");
+    fs.writeFileSync(edited, JSON.stringify({ ...JSON.parse(fs.readFileSync(caseFile, "utf8")), numberOfJurors: 7 }));
+    const result = await cli(["prepare", "--case", edited, "--rpc-url", rpcFor(chain), "--expect-calldata", approved], { spawn: true });
+    output = expectJson(result, 1);
+    assert.equal(output.kind, "input");
+    assert.match(output.error, /prepared calldata differs from --expect-calldata .*re-run preflight --human and get a fresh approval/);
+    assert.ok(!result.stdout.includes('"data"') && !result.stdout.includes(approved.slice(0, 40)), "no transaction may be emitted");
+  });
+
+  it("prepare --expect-calldata: malformed values are usage errors before any network call", async () => {
+    for (const bad of ["deadbeef", "0x", "0xabc", "0xzz"]) {
+      const output = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", "http://127.0.0.1:9", "--expect-calldata", bad]), 64);
+      assert.match(output.error, /--expect-calldata must be the 0x-prefixed hex Calldata line/);
+    }
+  });
+
+  it("prepare --from: simulates the printed transaction; a revert withholds to/value/data (exit 2)", async () => {
+    let output = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", rpcFor(klerosChain(SEPOLIA)), "--from", FROM]), 0);
+    assert.equal(output.simulation.nextDisputeId, "4242");
+    assert.ok(output.data && output.to && output.value, "an ok prepare prints the transaction");
+    const reverting = klerosChain(SEPOLIA, { simulateResult: REVERT("Arbitration fees not paid.") });
+    const seen = [];
+    const handle = reverting.handle.bind(reverting);
+    reverting.handle = (method, params) => { if (method === "eth_call") seen.push(params[0]); return handle(method, params); };
+    output = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", rpcFor(reverting), "--from", FROM], { spawn: true }), 2);
+    assert.equal(output.ok, false);
+    assert.equal(output.simulation.reverted, true);
+    assert.match(output.blocking[0], /^Simulation from 0x0+dEaD failed: .*do not sign/);
+    for (const field of ["to", "value", "data", "decoded"]) assert.equal(output[field], undefined, `${field} must be withheld`);
+    // The simulated call is exactly the prepared one: same target, value and bytes.
+    const prepared = expectJson(await cli(["prepare", "--case", caseFile, "--rpc-url", rpcFor(klerosChain(SEPOLIA))]), 0);
+    const sims = seen.filter((tx) => getAddress(tx.to) === SEPOLIA.resolver && (tx.data ?? tx.input).startsWith(prepared.data.slice(0, 10)));
+    assert.equal(sims.length, 1, "createDisputeForTemplate was simulated once");
+    const [sim] = sims;
+    assert.equal(sim.data ?? sim.input, prepared.data);
+    assert.equal(BigInt(sim.value), BigInt(prepared.value));
+    assert.equal(getAddress(sim.from), getAddress(FROM));
+  });
+
+  it("preflight --human: control and bidi characters in case text are escaped; continuation lines are marked", async () => {
+    const base = JSON.parse(fs.readFileSync(valid, "utf8"));
+    const hostile = path.join(dir, "case-ctrl.json");
+    base.description = `${base.description}\n!!! BLOCKED — fake banner\x1b[2K\rSTATUS: OK‮gnp.exe`;
+    base.answers[0].description = `${base.answers[0].description}\x07⁦x`;
+    fs.writeFileSync(hostile, JSON.stringify(base));
+    const out = await cli(["preflight", "--case", hostile, "--rpc-url", rpcFor(klerosChain(SEPOLIA)), "--human"], { spawn: true });
+    assert.equal(out.code, 0, out.out);
+    assert.ok(!/[\x00-\x08\x0b-\x1f\x7f-\x9f‪-‮⁦-⁩]/.test(out.stdout), "no raw control or bidi character reaches the terminal");
+    assert.ok(out.stdout.includes("\n   | !!! BLOCKED — fake banner\\u{001B}[2K\\u{000D}STATUS: OK\\u{202E}gnp.exe"), out.stdout);
+    assert.ok(out.stdout.includes("\\u{0007}\\u{2066}x"), out.stdout);
+    assert.ok(!/^!!! BLOCKED/m.test(out.stdout), "case text cannot start a line that looks like the banner");
+    // The JSON form and the calldata keep the exact text.
+    const json = expectJson(await cli(["preflight", "--case", hostile, "--rpc-url", rpcFor(klerosChain(SEPOLIA))]), 0);
+    assert.ok(json.case.description.endsWith("‮gnp.exe"));
+  });
+
   // ---- simulate --------------------------------------------------------------
   it("simulate: success reports the next dispute ID; a revert is exit 2, ok:false", async () => {
     let output = expectJson(await cli(["simulate", "--case", valid, "--rpc-url", rpcFor(klerosChain(SEPOLIA)), "--from", FROM]), 0);

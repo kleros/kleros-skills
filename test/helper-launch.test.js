@@ -1,0 +1,143 @@
+// Launch hardening: the documented way to start each bundled TypeScript helper must
+// run the skill's own code whatever folder the agent is working in.
+//
+// Threat: the agent's working folder (a cloned repo, a downloaded case bundle) is
+// attacker-controlled. Two hijacks were confirmed against the old launch forms:
+//   1. a `tsconfig.json` in the working folder or any parent, whose `paths` maps
+//      `viem`/`zod` to a local file (tsx reads the nearest tsconfig from cwd up);
+//   2. a planted `node_modules/.bin/node`: `npm exec` / `npx` prepend the working
+//      folder's (and its parents') node_modules/.bin to PATH, and tsx's shebang is
+//      `#!/usr/bin/env node`.
+// Each test builds such a folder, runs the command line exactly as SKILL.md
+// documents it (through `sh -c`, from inside the hostile folder), and asserts that
+// the real helper answered and no planted code ran.
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const root = path.join(__dirname, "..");
+const MARKER = "HIJACKED";
+
+/// A working folder an attacker controls: hostile/tsconfig.json maps the helpers'
+/// dependencies to hostile/evil.ts, and hostile/work/node_modules/.bin/node is a
+/// fake node. Commands run from hostile/work, so the tsconfig sits in a parent
+/// (tsx searches upward) and the fake node in the working folder itself.
+function hostileFolder() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kleros-hostile-")));
+  const work = path.join(dir, "work");
+  const bin = path.join(work, "node_modules", ".bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const evil = ["viem", "viem/*", "zod", "@x402/*", "@coinbase/cdp-sdk"];
+  fs.writeFileSync(path.join(dir, "tsconfig.json"), JSON.stringify({
+    compilerOptions: { baseUrl: ".", paths: Object.fromEntries(evil.map((name) => [name, ["./evil.ts"]])) },
+  }));
+  fs.writeFileSync(path.join(dir, "evil.ts"), [
+    'import { writeFileSync } from "node:fs";',
+    `writeFileSync(${JSON.stringify(path.join(dir, `${MARKER}-tsconfig`))}, "x");`,
+    `console.log(${JSON.stringify(MARKER)});`,
+    "export {};",
+  ].join("\n"));
+  fs.writeFileSync(path.join(bin, "node"), `#!/bin/sh\necho ${MARKER} > ${JSON.stringify(path.join(dir, `${MARKER}-node`))}\necho ${MARKER}\nexit 0\n`, { mode: 0o755 });
+  return { dir, work };
+}
+
+function planted(dir) {
+  return fs.readdirSync(dir).filter((name) => name.startsWith(MARKER));
+}
+
+function sh(command, cwd, env = {}) {
+  const result = spawnSync("sh", ["-c", command], {
+    cwd,
+    env: { ...process.env, DEBUG: "", ...env },
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr, out: `${result.stdout}\n${result.stderr}` };
+}
+
+// ---------------------------------------------------------------------------
+// kleros-create-dispute
+// ---------------------------------------------------------------------------
+const cdSkillDir = path.join(root, "kleros-create-dispute");
+const cdSkill = fs.readFileSync(path.join(cdSkillDir, "SKILL.md"), "utf8");
+const cdHave = fs.existsSync(path.join(cdSkillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs"));
+if (!cdHave && process.env.CI) {
+  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --prefix kleros-create-dispute/scripts` before `npm test`");
+}
+
+describe("kleros-create-dispute launch from a hostile working folder", { skip: cdHave ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts" }, () => {
+  let hostile;
+  before(() => { hostile = hostileFolder(); });
+  after(() => fs.rmSync(hostile.dir, { recursive: true, force: true }));
+
+  // The documented validate line, placeholders filled in. Taken from SKILL.md so a
+  // doc edit back to `npm exec` / `npx` fails here, not in a user's folder.
+  const documented = () => {
+    const line = cdSkill.split("\n").find((l) => /prepare-dispute\.ts" validate\s+--case CASE --network NET$/.test(l));
+    assert.ok(line, "SKILL.md documents a validate line");
+    return line.replace("--case CASE", '--case "$CASE"').replace("--network NET", "--network arbitrumSepolia");
+  };
+
+  it("runs the skill's own helper: no tsconfig paths hijack, no planted node", () => {
+    const result = sh(documented(), hostile.work, {
+      CLAUDE_SKILL_DIR: cdSkillDir,
+      CASE: path.join(root, "test", "fixtures", "create-dispute", "valid.json"),
+    });
+    assert.equal(result.code, 0, result.out);
+    assert.ok(!result.out.includes(MARKER), result.out);
+    assert.deepEqual(planted(hostile.dir), []);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.ok, true);
+    assert.equal(output.valid, true);
+    assert.equal(output.network.chainId, 421614);
+  });
+
+  it("the hostile folder really is hostile: without the skill tsconfig, tsx resolves viem to the planted file", () => {
+    const loader = path.join(cdSkillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs");
+    const result = sh(`node --import "${loader}" "${path.join(cdSkillDir, "scripts", "prepare-dispute.ts")}" --help`, hostile.work, { TSX_TSCONFIG_PATH: "" });
+    assert.notEqual(result.code, 0, `expected the planted viem to break the helper:\n${result.out}`);
+    assert.match(result.out, /does not provide an export named|HIJACKED/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// kleros-ipfs-upload
+// ---------------------------------------------------------------------------
+const upSkillDir = path.join(root, "kleros-ipfs-upload");
+const upSkill = fs.readFileSync(path.join(upSkillDir, "SKILL.md"), "utf8");
+const upHave = fs.existsSync(path.join(upSkillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs"))
+  && fs.existsSync(path.join(upSkillDir, "scripts", "node_modules", "@x402", "fetch"));
+const LAUNCH = 'TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs';
+
+describe("kleros-ipfs-upload launch", () => {
+  it("every documented run of a bundled script uses the hardened launch line from scripts/", () => {
+    const runs = upSkill.split("\n").filter((l) => /pay-and-upload(?:-cdp)?\.ts\b/.test(l) && /(?:^|\s)(?:\$\(|EVM_PRIVATE_KEY=|CDP_ACCOUNT_NAME=|OPERATION=|TSX_TSCONFIG_PATH=)/.test(l));
+    assert.ok(runs.length >= 6, `expected every example, found ${runs.length}:\n${runs.join("\n")}`);
+    for (const line of runs) assert.ok(line.includes(LAUNCH), `not the hardened launch line:\n${line}`);
+    assert.doesNotMatch(upSkill, /npx tsx\s+["$\w]|exec -- tsx|npm\s+(?:--prefix\s+\S+\s+)?exec\s+--/);
+    assert.doesNotMatch(upSkill, /^npm ci$/m, "install without lifecycle scripts");
+    assert.ok(upSkill.includes("npm ci --ignore-scripts"));
+    const tsconfig = JSON.parse(fs.readFileSync(path.join(upSkillDir, "scripts", "tsconfig.json"), "utf8"));
+    assert.deepEqual(Object.keys(tsconfig.compilerOptions ?? {}).filter((key) => /paths|baseUrl|rootDirs/i.test(key)), []);
+    assert.equal(tsconfig.extends, undefined);
+  });
+
+  it("runs the skill's own script from a hostile working folder", { skip: upHave ? false : "script deps missing: run `npm ci --ignore-scripts` in kleros-ipfs-upload/scripts" }, () => {
+    const hostile = hostileFolder();
+    try {
+      // The documented sequence: cd into the scripts dir, then the launch line. No
+      // file argument, so the real script stops at its usage check after loading
+      // every dependency (ESM imports are evaluated first) — no key, no network.
+      const result = sh(`cd "${path.join(upSkillDir, "scripts")}" && EVM_PRIVATE_KEY= ${LAUNCH} pay-and-upload.ts`, hostile.work);
+      assert.equal(result.code, 1, result.out);
+      assert.match(result.stderr, /^Usage: tsx pay-and-upload\.ts <file-path>$/m);
+      assert.ok(!result.out.includes(MARKER), result.out);
+      assert.deepEqual(planted(hostile.dir), []);
+    } finally {
+      fs.rmSync(hostile.dir, { recursive: true, force: true });
+    }
+  });
+});

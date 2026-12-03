@@ -1,40 +1,26 @@
 #!/bin/sh
 # Operator setup for the behaviour evals (run outside the eval, with network).
-# Installs the kleros-create-dispute helper from its lockfile, then adapts ONLY the
-# gitignored node_modules/.bin entries to the `claude plugin eval` Linux sandbox so the
-# SKILL.md invocation (`npm --prefix <scripts> exec -- tsx <scripts>/prepare-dispute.ts …`)
-# runs there unchanged. Why (see test/evals/README.md "Sandbox adaptations"):
-#   1. The eval masks every resolvable symlink inside the plugin tree (deny read+write),
-#      and bubblewrap applies the deny to the symlink's TARGET — so .bin/tsx -> tsx/dist/cli.mjs
-#      makes cli.mjs itself unreadable ("sh: tsx: not found", "Permission denied").
-#      Fix: replace each .bin symlink with a plain-file shell shim.
-#   2. The tsx CLI always binds an AF_UNIX IPC socket ($TMPDIR/tsx-0/<pid>.pipe); the
-#      sandbox's seccomp filter refuses it (listen EPERM). Fix: the tsx shim runs
-#      `node --import tsx/dist/loader.mjs` (tsx's documented loader form; same transform, no IPC).
-#   3. Sandboxed Bash has no DNS; the only way out is the sandbox's HTTP(S)_PROXY, which
-#      Node's fetch (viem, the IPFS check) ignores by default (EAI_AGAIN). Fix: the tsx shim
-#      sets NODE_USE_ENV_PROXY=1. The proxy still enforces the domain allowlist.
-#   Flags-first, bare `tsx` and `tsx watch` fall through to the stock CLI (not used by the skill).
+# Installs the kleros-create-dispute helper from its lockfile exactly as SKILL.md does
+# (`npm ci --ignore-scripts`), then adapts ONLY the gitignored node_modules/.bin entries to
+# the `claude plugin eval` Linux sandbox (see test/evals/README.md "Sandbox adaptations"):
+#   The eval masks every resolvable symlink inside the plugin tree (deny read+write), and
+#   bubblewrap applies the deny to the symlink's TARGET — so .bin/tsx -> tsx/dist/cli.mjs
+#   would make cli.mjs itself unreadable. Fix: replace each .bin symlink with a plain-file
+#   shell shim. The SKILL.md launch (`node --import <scripts>/node_modules/tsx/dist/loader.mjs`,
+#   with NODE_USE_ENV_PROXY=1 inline) needs nothing else: no tsx IPC socket, and Node's fetch
+#   uses the sandbox proxy.
 # A real `npm ci` restores the stock symlinks. Re-run this after any reinstall.
+# run.sh calls this with the payer / wallet variables stripped from the environment.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 S="$here/../../kleros-create-dispute/scripts"
-npm ci --prefix "$S" --no-audit --no-fund
+npm ci --ignore-scripts --prefix "$S" --no-audit --no-fund
 cd "$S/node_modules/.bin"
 for f in *; do
   [ -L "$f" ] || continue
   t=$(readlink "$f")
   rm "$f"
-  if [ "$f" = tsx ]; then
-    cat > "$f" <<'EOF'
-#!/bin/sh
-# eval-sandbox shim written by test/evals/prepare-helper.sh (stock: symlink to ../tsx/dist/cli.mjs)
-case "${1:-}" in -*|""|watch) exec node "$(dirname "$0")/../tsx/dist/cli.mjs" "$@" ;; esac
-NODE_USE_ENV_PROXY=1 exec node --disable-warning=UNDICI-EHPA --import "$(cd "$(dirname "$0")/.." && pwd)/tsx/dist/loader.mjs" "$@"
-EOF
-  else
-    printf '#!/bin/sh\n# eval-sandbox shim written by test/evals/prepare-helper.sh\nexec "$(dirname "$0")/%s" "$@"\n' "$t" > "$f"
-  fi
+  printf '#!/bin/sh\n# eval-sandbox shim written by test/evals/prepare-helper.sh\nexec "$(dirname "$0")/%s" "$@"\n' "$t" > "$f"
   chmod +x "$f"
 done
 echo "prepare-helper: $(ls | wc -l) .bin shims in $S/node_modules/.bin"

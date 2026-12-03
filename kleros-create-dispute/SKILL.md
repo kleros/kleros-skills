@@ -40,7 +40,7 @@ Dispute progress:
 - [ ] 3. validate passes (fix → re-run until ok:true)
 - [ ] 4. preflight --human shown verbatim; user explicitly approved
 - [ ] 5. preflight re-run within the 5-minute quote TTL, fee unchanged
-- [ ] 6. Exactly the prepared to/value/data sent from the user's wallet
+- [ ] 6. prepare --expect-calldata <approved Calldata> --from <wallet> ok; exactly its to/value/data sent from the user's wallet
 - [ ] 7. receipt → dispute ID, case URL, evidence group reported
 - [ ] 8. Evidence, if any (prepared before 4, approved with the case): evidence → send at once → receipt --dispute → visible on Court
 ```
@@ -87,11 +87,14 @@ eats into that window, so surface it first:
    **verbatim** as review-only. The preflight ballot is what jurors will see.
 5. Right before signing, re-run `preflight`: the quote is valid for 5 minutes, and
    a changed fee needs fresh approval.
-6. Run `prepare --max-fee <approved arbitrationCost>` (it re-quotes, so a fee rise
-   blocks) and confirm its `value` equals the approved fee — if not, stop and
-   re-approve. Check with `simulate --from`, then send **exactly** the `to`, `value`
-   and `data` that `prepare` printed. Never edit calldata, change `value`, or build
-   the transaction yourself.
+6. Run `prepare --max-fee <approved arbitrationCost> --expect-calldata <approved
+   Calldata> --from <wallet>`, passing the `Calldata` line of the preflight the user
+   approved. It re-quotes (a fee rise blocks), refuses if the calldata is not byte
+   for byte what was approved (the case file changed: re-run preflight and
+   re-approve), and simulates exactly the transaction it prints. Confirm its `value`
+   equals the approved fee — if not, stop and re-approve. Then send **exactly** the
+   `to`, `value` and `data` that this `prepare` printed. Never edit calldata, change
+   `value`, or build the transaction yourself.
 7. After confirmation, `receipt --tx <hash>` → report tx, dispute ID, case URL,
    evidence group. Creating a dispute does not submit evidence — see below; send it
    right away, not at the end of the `evidence` period.
@@ -104,28 +107,35 @@ quote, the transaction reverts: re-quote, do not top up by hand.
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if
-your host does not. Requires Node.js 18 or newer. Install once (committed lockfile), then run commands from any
+your host does not. Requires Node.js 18.19 or newer. Install once (committed lockfile), then run commands from any
 directory (relative `--case` / `--evidence` paths resolve against yours):
 
 ```bash
-npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" validate  --case CASE --network NET
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" quote     --case CASE --rpc-url RPC [--max-fee ETH]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" preflight --case CASE --rpc-url RPC [--from 0x...] [--max-fee ETH] [--human]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" prepare   --case CASE --rpc-url RPC [--max-fee ETH]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" simulate  --case CASE --rpc-url RPC --from 0x... [--max-fee ETH]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" evidence  --evidence EV --rpc-url RPC (--dispute ID | --creation-tx 0x...)
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" receipt   --tx 0x... --rpc-url RPC [--dispute ID]
+npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" validate  --case CASE --network NET
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" quote     --case CASE --rpc-url RPC [--max-fee ETH]
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" preflight --case CASE --rpc-url RPC [--from 0x...] [--max-fee ETH] [--human]
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" prepare   --case CASE --rpc-url RPC [--max-fee ETH] [--expect-calldata 0x...] [--from 0x...]
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" simulate  --case CASE --rpc-url RPC --from 0x... [--max-fee ETH]
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" evidence  --evidence EV --rpc-url RPC (--dispute ID | --creation-tx 0x...)
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-dispute.ts" receipt   --tx 0x... --rpc-url RPC [--dispute ID]
 ```
 
-Use this exact form: a bare `npx tsx` outside `scripts/` fetches an unpinned tsx.
+Use this exact form. It runs the locked tsx with the skill's own `tsconfig.json`,
+so nothing in your working folder or above it (a `tsconfig.json` with `paths`, a
+planted `node_modules/.bin/node`) can change which code runs. Never launch the
+helper with `npx`, `npm exec` or a `tsx` binary instead: those resolve code from
+the working folder. (Windows: use a POSIX shell such as Git Bash and pass the
+loader as a `file:///C:/…` URL.)
 
-**Known limitation — sandboxed Bash (Linux).** Under Claude Code's opt-in sandbox
-the helper can fail before doing anything (`listen EPERM … tsx …pipe`, or RPC/IPFS
-`fetch` failing with `EAI_AGAIN`): tsx's IPC socket is blocked and Node's `fetch`
-ignores the sandbox proxy. This is an environment failure, not a verdict on the
-case — run the same command outside the sandbox (ask the user to approve the
-unsandboxed retry); never hand-build the transaction instead.
+**Sandboxed Bash.** This form needs no IPC socket, and `NODE_USE_ENV_PROXY=1` lets
+Node's `fetch` use a sandbox's `HTTPS_PROXY` (Node 22.21+ or 24; older Node ignores
+it). If the helper still fails for an environment reason (RPC/IPFS `fetch` failing
+with `EAI_AGAIN`, `EPERM`), that is not a verdict on the case. Rerun the same
+command, unchanged, outside the sandbox only if the user explicitly approves that
+retry: never automatically, and never to get past a check that blocked (`ok:false`
+or exit 2 is an answer, not an environment failure). Never hand-build the
+transaction instead.
 Every command prints one JSON object with a top-level `ok` (`preflight --human`
 prints text, with blocking items as a `BLOCKED — DO NOT SIGN` banner). Exit codes:
 
@@ -258,7 +268,8 @@ With `…` = the full Helper invocation: draft `case.json` reusing an existing p
 CID → `… validate --case case.json --network arbitrumSepolia` → `… preflight --case
 case.json --rpc-url $SEPOLIA_RPC --from 0xWallet --human`, pasted whole, then ask
 "Approve creating this case on Arbitrum Sepolia?" and **stop**. On yes: `… prepare
---max-fee <approved fee>` (re-quotes; if `value` ≠ the approved fee, stop and re-approve),
+--max-fee <approved fee> --expect-calldata <approved Calldata> --from 0xWallet` (re-quotes,
+re-checks the calldata, simulates; if `value` ≠ the approved fee, stop and re-approve),
 hand `to`/`value`/`data` to the wallet unchanged, then `… receipt --tx 0xHash
 --rpc-url $SEPOLIA_RPC` → report `https://v2-testnet.kleros.builders/#/cases/<id>`
 and offer evidence. Mainnet reuses the same `case.json` with an Arbitrum One RPC, but
