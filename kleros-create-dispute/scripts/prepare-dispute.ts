@@ -961,12 +961,13 @@ type Preflight = Awaited<ReturnType<typeof preflight>>;
 
 /// Case text in `preflight --human` is shown to the user in a terminal or chat.
 /// C0/C1 control characters (ESC sequences can repaint or hide earlier lines,
-/// CR can overwrite a line) and bidi embedding/override/isolate controls (which
+/// CR can overwrite a line, U+2028/U+2029 render as line breaks some viewers
+/// would not prefix) and bidi embedding/override/isolate controls (which
 /// reorder what is displayed) are printed as visible \u{…} escapes. Line breaks
 /// stay, but every continuation line is prefixed with `| `, so case text can
 /// never pass for a section header, a check result or the BLOCKED banner.
 /// The JSON form and the transaction keep the exact text.
-const UNSAFE_DISPLAY = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+const UNSAFE_DISPLAY = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
 export function displayText(value: string, continuation = "   | ") {
   const escaped = value
     .replace(/\r\n/g, "\n")

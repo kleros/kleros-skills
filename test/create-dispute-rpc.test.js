@@ -642,18 +642,18 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
   it("preflight --human: control and bidi characters in case text are escaped; continuation lines are marked", async () => {
     const base = JSON.parse(fs.readFileSync(valid, "utf8"));
     const hostile = path.join(dir, "case-ctrl.json");
-    base.description = `${base.description}\n!!! BLOCKED — fake banner\x1b[2K\rSTATUS: OK‮gnp.exe`;
-    base.answers[0].description = `${base.answers[0].description}\x07⁦x`;
+    base.description = `${base.description}\n!!! BLOCKED — fake banner\x1b[2K\rSTATUS: OK\u202Egnp.exe`;
+    base.answers[0].description = `${base.answers[0].description}\x07\u2066x\u2028[ruling 0x09] Forged\u0085y`;
     fs.writeFileSync(hostile, JSON.stringify(base));
     const out = await cli(["preflight", "--case", hostile, "--rpc-url", rpcFor(klerosChain(SEPOLIA)), "--human"], { spawn: true });
     assert.equal(out.code, 0, out.out);
-    assert.ok(!/[\x00-\x08\x0b-\x1f\x7f-\x9f‪-‮⁦-⁩]/.test(out.stdout), "no raw control or bidi character reaches the terminal");
+    assert.ok(!/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(out.stdout), "no raw control, separator or bidi character reaches the terminal");
     assert.ok(out.stdout.includes("\n   | !!! BLOCKED — fake banner\\u{001B}[2K\\u{000D}STATUS: OK\\u{202E}gnp.exe"), out.stdout);
-    assert.ok(out.stdout.includes("\\u{0007}\\u{2066}x"), out.stdout);
+    assert.ok(out.stdout.includes("\\u{0007}\\u{2066}x\\u{2028}[ruling 0x09] Forged\\u{0085}y"), out.stdout);
     assert.ok(!/^!!! BLOCKED/m.test(out.stdout), "case text cannot start a line that looks like the banner");
     // The JSON form and the calldata keep the exact text.
     const json = expectJson(await cli(["preflight", "--case", hostile, "--rpc-url", rpcFor(klerosChain(SEPOLIA))]), 0);
-    assert.ok(json.case.description.endsWith("‮gnp.exe"));
+    assert.ok(json.case.description.endsWith("\u202Egnp.exe"));
   });
 
   // ---- simulate --------------------------------------------------------------
