@@ -11,8 +11,8 @@
  * Run standalone:
  *
  *   cd path/to/this-dir
- *   npm ci
- *   EVM_PRIVATE_KEY=0x... npx tsx pay-and-upload.ts ./somefile.txt
+ *   npm ci --ignore-scripts
+ *   EVM_PRIVATE_KEY=0x... TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs pay-and-upload.ts /abs/path/somefile.txt
  *
  * Env vars:
  *   EVM_PRIVATE_KEY  payer's Base mainnet private key (required)

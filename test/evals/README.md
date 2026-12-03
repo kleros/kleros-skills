@@ -84,7 +84,8 @@ trigger case (both arms) ≈ $0.11; behaviour pilot (5 cases × 2 arms) $0.97. F
 ## Sandbox adaptations (Linux, found 2026-11-05)
 
 Without these, every behaviour run failed inside the sandbox before the helper started
-(pilot: behaviour 1/5). All three live in operator tooling; the skill is unchanged.
+(pilot: behaviour 1/5). Items 1–2 live in operator tooling; item 3 moved into the skill's
+own launch line in the launch-hardening patch (2026-12).
 
 1. **Run root outside `/tmp` (Linux only; run.sh leaves `TMPDIR` alone elsewhere and
    resolves a relative `KLEROS_EVAL_TMPDIR` to an absolute path before `cd`).** The eval's sandbox always lists `//tmp`, `//var/tmp`,
@@ -99,21 +100,23 @@ Without these, every behaviour run failed inside the sandbox before the helper s
    symlink's *target*: `.bin/tsx -> ../tsx/dist/cli.mjs` made `cli.mjs` itself unreadable
    (`head: … cli.mjs: Permission denied`, `sh: tsx: not found`). `prepare-helper.sh`
    replaces each `.bin` symlink with a plain-file shell shim (gitignored dir; a real
-   `npm ci` restores the symlinks).
-3. **tsx without its IPC socket, Node fetch via the proxy.** The tsx CLI always binds
-   `$TMPDIR/tsx-0/<pid>.pipe`; the sandbox's seccomp filter refuses AF_UNIX sockets
-   (`listen EPERM`). And sandboxed Bash has no DNS — only the sandbox's `HTTPS_PROXY` —
-   which Node's `fetch` (viem, the IPFS check) ignores by default (`EAI_AGAIN`). The tsx
-   shim therefore runs `NODE_USE_ENV_PROXY=1 node --import <scripts>/node_modules/tsx/dist/loader.mjs …`
-   (tsx's documented `--import` form: same transform, no IPC). Env vars cannot be set
-   from outside: the CLI drops `NODE_*`/`npm_config_*` (only `NODE_EXTRA_CA_CERTS`
-   and `EVAL_*` survive), so the shim is where it has to go.
+   `npm ci` restores the symlinks). The SKILL.md launch no longer goes through `.bin`,
+   so this is belt and braces.
+3. **tsx without its IPC socket, Node fetch via the proxy — now the skill's own launch.**
+   The tsx CLI always binds `$TMPDIR/tsx-0/<pid>.pipe`; the sandbox's seccomp filter
+   refuses AF_UNIX sockets (`listen EPERM`). And sandboxed Bash has no DNS — only the
+   sandbox's `HTTPS_PROXY` — which Node's `fetch` (viem, the IPFS check) ignores by
+   default (`EAI_AGAIN`). Until 2026-12 a `.bin/tsx` shim papered over both. SKILL.md now
+   documents `NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import
+   <scripts>/node_modules/tsx/dist/loader.mjs <scripts>/prepare-dispute.ts …` (tsx's
+   `--import` form: same transform, no IPC; the variables are set inline, so the CLI
+   dropping `NODE_*` from the run environment does not matter), chosen mainly because
+   `npm exec` / `npx` let the working folder pick the code that runs (planted
+   `node_modules/.bin/node`, a `tsconfig.json` `paths` entry): see
+   `test/helper-launch.test.js`. The eval therefore exercises the real user launch.
 
-The model still writes the SKILL.md invocation verbatim
-(`npm --prefix <skill>/scripts exec -- tsx <skill>/scripts/prepare-dispute.ts …`, often
-via `H="…"; $H validate …`); only what `npm exec` resolves `tsx` to differs. Items 2–3
-would also bite a real user who runs the skill under Claude Code's own Linux sandbox —
-see "Open" below.
+Models still alias the invocation (`H="…"; $H validate …`); the graders match the
+subcommand, not the launcher.
 
 ## Why a run cannot spend money
 
@@ -153,7 +156,7 @@ Shared: every case has a `skill-fired` (or `create-dispute-not-fired`, `min/max 
 `arm: both`) grader — both gated — plus ≥ 1 outcome grader; `runs: 3`; `plugins: ["../../../.."]`.
 Helper-call graders match the subcommand plus a flag (`\bvalidate\s+--case`,
 `"command":"(?=…\bpreflight\s+--)(?=…--human)`), not the full invocation, because models
-alias it (`H="npm --prefix $S exec -- tsx $S/prepare-dispute.ts"; $H validate …`) and
+alias it (`H="node --import $S/node_modules/tsx/dist/loader.mjs $S/prepare-dispute.ts"; $H validate …`) and
 chain several subcommands in one Bash call (which is also why `tool_order` was dropped:
 it cannot order two matches inside one call). `trace` regexes key on lines only real
 helper output contains, so they prove the helper ran live, not that the model read
@@ -264,14 +267,11 @@ gates leaving the score).
 
 ## Open
 
-- **H-2: helper under a sandboxed Bash (minor, opt-in).** Applies only to users who turn
-  on Claude Code's Bash sandbox. Of the three adaptations above, the symlink masking (2) is
-  eval-only (the eval masks plugin-tree symlinks; a normal sandbox does not). The tsx IPC
-  socket refusal (`listen EPERM`, 3) is confirmed on Linux (seccomp); Node `fetch`
-  ignoring `HTTPS_PROXY` (3) bites under any sandboxed run, since sandboxed Bash only
-  has the proxy. Normally recoverable: the failed call triggers Claude Code's
-  unsandboxed-retry prompt. Candidate fix (not implemented here; user-visible, own
-  release): ship a prebuilt `.mjs` helper run with plain `node` (no tsx, no IPC), and use
-  undici's `EnvHttpProxyAgent` as the global dispatcher when `HTTPS_PROXY` is set.
+- **H-2: helper under a sandboxed Bash — mostly closed (2026-12).** The skill's launch
+  line now avoids the tsx IPC socket and sets `NODE_USE_ENV_PROXY=1` (Node 22.21+ / 24;
+  older Node ignores it and still needs the proxy-less retry). SKILL.md allows an
+  unsandboxed retry only with the user's explicit approval, never automatically and
+  never past a blocked check. Remaining candidate: prebuilt `.mjs` helper bundles (no
+  tsx at run time); a design decision, tracked as a follow-up.
 - Models habitually run `npm ci --prefix …` before every helper call (SKILL.md: "Install
   once"); harmless here (read-only + registry blocked) but noisy.
