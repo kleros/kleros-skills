@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- CI (dev-only): `.github/workflows/ci.yml` runs on every PR into `dev` and every push to `dev`. It installs the helper and eval deps with `npm ci --ignore-scripts`, then runs `npm test`, `npm run eval:check` and a digest-freshness check. Read-only token, no secrets, actions pinned by SHA; `test/workflow-yaml.test.js` guards that.
+
 ### Security
 - `kleros-create-dispute`: the documented helper launch no longer lets the agent's working folder choose the code that runs. The old form (`npm --prefix … exec -- tsx …`) put the working folder's `node_modules/.bin` on `PATH` (a planted `node` ran instead of the helper) and let tsx read a `tsconfig.json` from the working folder or any parent (a `paths` entry could swap `viem`). The skill now ships `scripts/tsconfig.json` and launches `NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <scripts>/prepare-dispute.ts …`, installs with `npm ci --ignore-scripts`, and needs Node 18.19 or newer. New regression tests run the documented commands from a hostile folder.
 - `kleros-create-dispute`: approval now binds the exact transaction, not just the fee. `prepare` takes `--expect-calldata <0x…>` (the `Calldata` line of the approved preflight) and refuses, printing no transaction, if the case re-prepares to different bytes; `prepare --from <wallet>` simulates exactly the `to`/`value`/`data` it prints and withholds them on a revert (exit 2). `simulate` now also simulates the decoded prepared calldata. The flow uses `prepare --network <approved> --max-fee … --expect-calldata … --from …` before sending (the calldata is network-independent, so `--network` binds the approved chain).
@@ -15,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kleros-create-dispute`: an unsandboxed retry is allowed only with the user's explicit approval, never automatically, and never to get past a check that blocked. The new launch form needs no tsx IPC socket and lets Node's `fetch` use a sandbox proxy, which removes most sandbox failures.
 - `kleros-ipfs-upload`: every example runs the bundled scripts from `scripts/` with absolute input paths and the same hardened launch line (`TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs …`, new skill-owned `scripts/tsconfig.json`), installed with `npm ci --ignore-scripts`.
 - Dev-only: the release workflow's quality gate installs the dispute helper with `npm ci --ignore-scripts`, as documented. Evals: `run.sh` installs the helper with the payer / wallet variables stripped; `prepare-helper.sh` drops its tsx IPC/proxy shim (the skill's own launch now covers both); the `no-invented-from` gate also covers `prepare --from`.
+||||||| 67a57bb
 
 ## [2.5.1] - 2026-12-01
 
