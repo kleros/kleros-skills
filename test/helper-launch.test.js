@@ -65,7 +65,7 @@ const cdSkillDir = path.join(root, "kleros-create-dispute");
 const cdSkill = fs.readFileSync(path.join(cdSkillDir, "SKILL.md"), "utf8");
 const cdHave = fs.existsSync(path.join(cdSkillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs"));
 if (!cdHave && process.env.CI) {
-  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --prefix kleros-create-dispute/scripts` before `npm test`");
+  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-create-dispute/scripts` before `npm test`");
 }
 
 describe("kleros-create-dispute launch from a hostile working folder", { skip: cdHave ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts" }, () => {

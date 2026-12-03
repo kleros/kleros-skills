@@ -185,9 +185,11 @@ export function normalizeIpfsUri(raw: string, field: string) {
   const uri = trimmed.startsWith("ipfs://") ? `/ipfs/${trimmed.slice(7)}` : trimmed;
   const segments = uri.split("/");
   // Default-ignorable code points (zero-width space/joiner, bidi controls, BOM, CGJ, variation selectors, Hangul filler…) are invisible to the
-  // reviewer but part of the path the gateway is asked for.
-  if (!IPFS_URI_PATTERN.test(uri) || /[\p{Default_Ignorable_Code_Point}\u2800]/u.test(uri) || segments.some((segment) => segment === "." || segment === "..")) {
-    throw new Error(`${field} must be an IPFS reference of the form /ipfs/<CID> or /ipfs/<CID>/<path> (no whitespace, invisible format characters, "?", "#", "%", "\\", "." or ".." segments, or trailing slash), got ${JSON.stringify(raw)}`);
+  // reviewer but part of the path the gateway is asked for. Control characters
+  // (C0/C1, incl. ESC and U+0085) and U+2028/U+2029 would repaint or split the
+  // review where the URI is printed, and would sit in the immutable template.
+  if (!IPFS_URI_PATTERN.test(uri) || /[\p{Default_Ignorable_Code_Point}\p{Cc}\u2028\u2029\u2800]/u.test(uri) || segments.some((segment) => segment === "." || segment === "..")) {
+    throw new Error(`${field} must be an IPFS reference of the form /ipfs/<CID> or /ipfs/<CID>/<path> (no whitespace, control or invisible format characters, "?", "#", "%", "\\", "." or ".." segments, or trailing slash), got ${JSON.stringify(raw)}`);
   }
   return uri;
 }

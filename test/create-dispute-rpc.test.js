@@ -37,9 +37,9 @@ const viemEntry = path.join(scriptsDir, "node_modules", "viem");
 const fixtures = path.join(__dirname, "fixtures", "create-dispute");
 const haveDeps = fs.existsSync(tsxLoader) && fs.existsSync(viemEntry);
 if (!haveDeps && process.env.CI) {
-  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --prefix kleros-create-dispute/scripts` before `npm test`");
+  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-create-dispute/scripts` before `npm test`");
 }
-const skipReason = haveDeps ? false : "helper deps missing: run `npm ci` in kleros-create-dispute/scripts";
+const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts";
 const viem = haveDeps ? require(viemEntry) : {};
 const {
   decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics,

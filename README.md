@@ -56,7 +56,8 @@ feedback/                   # Agent-to-maintainer feedback channel (kleros-feedb
 
 ```bash
 npm install
-npm ci --prefix kleros-create-dispute/scripts
+npm ci --ignore-scripts --prefix kleros-create-dispute/scripts
+npm ci --ignore-scripts --prefix kleros-ipfs-upload/scripts
 npm test
 ```
 

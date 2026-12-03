@@ -40,7 +40,7 @@ Dispute progress:
 - [ ] 3. validate passes (fix → re-run until ok:true)
 - [ ] 4. preflight --human shown verbatim; user explicitly approved
 - [ ] 5. preflight re-run within the 5-minute quote TTL, fee unchanged
-- [ ] 6. prepare --expect-calldata <approved Calldata> --from <wallet> ok; exactly its to/value/data sent from the user's wallet
+- [ ] 6. prepare --network <approved> --expect-calldata <approved Calldata> --from <wallet> ok; exactly its to/value/data sent from the user's wallet
 - [ ] 7. receipt → dispute ID, case URL, evidence group reported
 - [ ] 8. Evidence, if any (prepared before 4, approved with the case): evidence → send at once → receipt --dispute → visible on Court
 ```
@@ -87,9 +87,10 @@ eats into that window, so surface it first:
    **verbatim** as review-only. The preflight ballot is what jurors will see.
 5. Right before signing, re-run `preflight`: the quote is valid for 5 minutes, and
    a changed fee needs fresh approval.
-6. Run `prepare --max-fee <approved arbitrationCost> --expect-calldata <approved
-   Calldata> --from <wallet>`, passing the `Calldata` line of the preflight the user
-   approved. It re-quotes (a fee rise blocks), refuses if the calldata is not byte
+6. Run `prepare --network <approved network> --max-fee <approved arbitrationCost>
+   --expect-calldata <approved Calldata> --from <wallet>`, passing the `Calldata` line
+   of the preflight the user approved. The calldata is the same on both networks, so
+   `--network` is what keeps a Sepolia approval from being sent on Arbitrum One. It re-quotes (a fee rise blocks), refuses if the calldata is not byte
    for byte what was approved (the case file changed: re-run preflight and
    re-approve), and simulates exactly the transaction it prints. Confirm its `value`
    equals the approved fee — if not, stop and re-approve. Then send **exactly** the
@@ -125,8 +126,10 @@ Use this exact form. It runs the locked tsx with the skill's own `tsconfig.json`
 so nothing in your working folder or above it (a `tsconfig.json` with `paths`, a
 planted `node_modules/.bin/node`) can change which code runs. Never launch the
 helper with `npx`, `npm exec` or a `tsx` binary instead: those resolve code from
-the working folder. (Windows: use a POSIX shell such as Git Bash and pass the
-loader as a `file:///C:/…` URL.)
+the working folder. (`--import` parses its argument as a URL: if the skill path
+contains `#`, `%` or `?`, the helper fails to start — pass the loader as a
+`file://` URL with those characters percent-encoded. Windows: use a POSIX shell
+such as Git Bash and pass the loader as a `file:///C:/…` URL.)
 
 **Sandboxed Bash.** This form needs no IPC socket, and `NODE_USE_ENV_PROXY=1` lets
 Node's `fetch` use a sandbox's `HTTPS_PROXY` (Node 22.21+ or 24; older Node ignores
@@ -268,7 +271,7 @@ With `…` = the full Helper invocation: draft `case.json` reusing an existing p
 CID → `… validate --case case.json --network arbitrumSepolia` → `… preflight --case
 case.json --rpc-url $SEPOLIA_RPC --from 0xWallet --human`, pasted whole, then ask
 "Approve creating this case on Arbitrum Sepolia?" and **stop**. On yes: `… prepare
---max-fee <approved fee> --expect-calldata <approved Calldata> --from 0xWallet` (re-quotes,
+--network arbitrumSepolia --max-fee <approved fee> --expect-calldata <approved Calldata> --from 0xWallet` (re-quotes,
 re-checks the calldata, simulates; if `value` ≠ the approved fee, stop and re-approve),
 hand `to`/`value`/`data` to the wallet unchanged, then `… receipt --tx 0xHash
 --rpc-url $SEPOLIA_RPC` → report `https://v2-testnet.kleros.builders/#/cases/<id>`

@@ -4,7 +4,7 @@
 //
 // The "helper behaviour" suite runs the real TypeScript helper, offline only
 // (validate + argument parsing; no RPC, no IPFS). It needs the helper's own
-// dependencies: run `npm ci` in kleros-create-dispute/scripts/ first. Without
+// dependencies: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts/ first. Without
 // them that suite is skipped with a message rather than failing.
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
@@ -71,7 +71,7 @@ describe("kleros-create-dispute", () => {
 
   it("documents the approval binding and the sandbox-retry limits", () => {
     assert.ok(skill.includes(`${INVOKE} prepare   --case CASE --rpc-url RPC [--max-fee ETH] [--expect-calldata 0x...] [--from 0x...]`));
-    assert.match(skill, /prepare --max-fee <approved arbitrationCost> --expect-calldata <approved\s+Calldata> --from <wallet>/);
+    assert.match(skill, /prepare --network <approved network> --max-fee <approved arbitrationCost>\s+--expect-calldata <approved Calldata> --from <wallet>/);
     assert.match(skill, /only if the user explicitly approves that\s+retry: never automatically, and never to get past a check that blocked/);
     assert.doesNotMatch(skill, /ask the user to approve the\s+unsandboxed retry/, "old blanket retry wording");
   });
@@ -128,11 +128,11 @@ const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform ==
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
 const fixtures = path.join(__dirname, "fixtures", "create-dispute");
 const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
-const skipReason = haveDeps ? false : "helper deps missing: run `npm ci` in kleros-create-dispute/scripts";
+const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts";
 // CI must run this suite, never skip it: a silent skip would ship untested
 // transaction-building code. sync-master.yml installs the deps before npm test.
 if (!haveDeps && process.env.CI) {
-  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --prefix kleros-create-dispute/scripts` before `npm test`");
+  throw new Error("CI is set but kleros-create-dispute/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-create-dispute/scripts` before `npm test`");
 }
 
 // Async so the suite's tests can run concurrently (each spawn costs ~1 s of
@@ -563,6 +563,14 @@ describe("kleros-create-dispute helper behaviour", { skip: skipReason, concurren
     const output = assertCleanError(await run("validate", "--case", fixture("ipfs-zero-width"), "--network", "arbitrumSepolia"), 1, "input");
     assert.match(output.error, /policyURI must be an IPFS reference/);
     assert.throws(() => helperModule.normalizeIpfsUri("/ipfs/Qm\u2060abc", "fileURI"), /invisible format characters/);
+  });
+
+  it("rejects control characters and line separators inside IPFS URI paths (they would repaint the review)", async () => {
+    const output = assertCleanError(await run("validate", "--case", fixture("ipfs-control"), "--network", "arbitrumSepolia"), 1, "input");
+    assert.match(output.error, /policyURI must be an IPFS reference .*control/);
+    for (const bad of ["\u001b", "\u0007", "\u0085", "\u009b", "\u007f", "\u2028", "\u2029"]) {
+      assert.throws(() => helperModule.normalizeIpfsUri(`/ipfs/QmAbc/a${bad}b.pdf`, "fileURI"), /control or invisible/, JSON.stringify(bad));
+    }
   });
 
   it("m-08 rejects empty IPFS content and always releases the body", async () => {
