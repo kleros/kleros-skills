@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- CI (dev-only): `.github/workflows/ci.yml` runs on every PR into `dev` and every push to `dev`. It installs the helper and eval deps with `npm ci --ignore-scripts`, then runs `npm test`, `npm run eval:check` and a digest-freshness check. Read-only token, no secrets, actions pinned by SHA; `test/workflow-yaml.test.js` guards that.
+
 ## [2.5.1] - 2026-12-01
 
 Skill tags on the same commit: [kleros-create-dispute@v1.1.0] (evidence goes with the case, sent urgently; Node floor), [kleros-curate@v1.1.1] (new Gnosis verification registry; "Standard list" alias), [kleros-ipfs-upload@v1.2.1] (Node floor). First release on the tagged-commit publish + already-synced skip workflow.
