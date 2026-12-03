@@ -18,7 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kleros-create-dispute`: an unsandboxed retry is allowed only with the user's explicit approval, never automatically, and never to get past a check that blocked. The new launch form needs no tsx IPC socket and lets Node's `fetch` use a sandbox proxy, which removes most sandbox failures.
 - `kleros-ipfs-upload`: every example runs the bundled scripts from `scripts/` with absolute input paths and the same hardened launch line (`TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs …`, new skill-owned `scripts/tsconfig.json`), installed with `npm ci --ignore-scripts`.
 - Dev-only: the release workflow's quality gate installs the dispute helper with `npm ci --ignore-scripts`, as documented. Evals: `run.sh` installs the helper with the payer / wallet variables stripped; `prepare-helper.sh` drops its tsx IPC/proxy shim (the skill's own launch now covers both); the `no-invented-from` gate also covers `prepare --from`.
-||||||| 67a57bb
 
 ## [2.5.1] - 2026-12-01
 
