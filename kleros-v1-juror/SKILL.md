@@ -10,13 +10,15 @@ off-chain justification), and read what happened to your tokens. The bundled hel
 checks the deployment on chain, reads every vote ID, encoding and deadline from the
 chain, and prepares and simulates transactions; it **never signs, sends or posts**.
 
-Plain reads on Gnosis go through the Kleros CLI, always in this pinned form (it does not
+Plain reads on Gnosis go through the Kleros CLI, always in this pinned form and run
+from this skill's folder: from any other folder, `npx` can pick up a same-named package
+from that project and the CLI loads that folder's `.env` / `.env.local`. It does not
 cover Ethereum Sepolia; there, read the arbitrable's ERC-1497 `MetaEvidence` and
-`Evidence` events directly):
+`Evidence` events directly.
 
-- courts: `npx -y @kleros/agentkit@0.3.0 court list --chain gnosis`;
-- a court's minimum stake, periods and hidden votes: `npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis`;
-- a case, its MetaEvidence and evidence: `npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis`.
+- courts: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
+- a court's minimum stake, periods and hidden votes: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`;
+- a case, its MetaEvidence and evidence: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`.
 
 This skill covers **how to interact**, never how to decide. The choice is an input from
 the juror's own decision process. If asked what to vote, say the choice is the juror's,
@@ -106,32 +108,44 @@ Nothing notifies a juror. Run a process that follows `Draw(<juror address>, …)
 wakes the juror when it is drawn and when a seat's dispute enters commit or vote; and
 **reveals automatically** from the stored choice and salt as soon as the vote period
 opens. Some periods last minutes: read them live with
-`npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis`. A keeper bot normally calls
+`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`. A keeper bot normally calls
 `passPhase`, `drawJurors` and `passPeriod`; they are permissionless, and this skill does
 not prepare them.
 
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if your
-host does not. Requires Node.js 18 or newer. Install once (committed lockfile), then run
-from any directory:
+host does not. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
+once (committed lockfile), then run from any directory:
 
 ```bash
-npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" status   --address 0x... --rpc-url RPC
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" seats    --address 0x... --rpc-url RPC [--from-block N] [--dispute ID] [--chunk N]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" stake    --court N --amount TOKENS --address 0x... --rpc-url RPC [--allow-queued]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" wrap     --amount TOKENS --address 0x... --rpc-url RPC
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" faucet   --address 0x... --rpc-url RPC
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" new-salt --out FILE
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" commit   --dispute ID --choice C --salt-file FILE --address 0x... --rpc-url RPC
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" reveal   --dispute ID --choice C --salt-file FILE --address 0x... --rpc-url RPC --tx-out TXFILE
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" vote     --dispute ID --choice C --address 0x... --rpc-url RPC
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" justify  --dispute ID --text-file FILE --address 0x... --rpc-url RPC [--vote-ids A,B] [--signature 0x... --registration-signature 0x... --out FILE]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" receipt  --tx 0x... --rpc-url RPC
+npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts" COMMAND …
 ```
 
-Use this exact form: a bare `npx tsx` outside `scripts/` fetches an unpinned tsx.
+Below, `…` stands for that whole invocation up to `COMMAND`; always type it out in full.
+
+```text
+… status   --address 0x... --rpc-url RPC
+… seats    --address 0x... --rpc-url RPC [--from-block N] [--dispute ID] [--chunk N]
+… stake    --court N --amount TOKENS --address 0x... --rpc-url RPC [--allow-queued]
+… wrap     --amount TOKENS --address 0x... --rpc-url RPC
+… faucet   --address 0x... --rpc-url RPC
+… new-salt --out FILE
+… commit   --dispute ID --choice C --salt-file FILE --address 0x... --rpc-url RPC
+… reveal   --dispute ID --choice C --salt-file FILE --address 0x... --rpc-url RPC --tx-out TXFILE
+… vote     --dispute ID --choice C --address 0x... --rpc-url RPC
+… justify  --dispute ID --text-file FILE --address 0x... --rpc-url RPC [--vote-ids A,B] [--signature 0x... --registration-signature 0x... --out FILE]
+… receipt  --tx 0x... --rpc-url RPC
+```
+
+Use this exact form. It runs the locked tsx with the skill's own `tsconfig.json`,
+so nothing in your working folder or above it (a `tsconfig.json` with `paths`, a
+planted `node_modules/.bin/node`) can change which code runs. Never launch the
+helper with `npx`, `npm exec` or a `tsx` binary instead: those resolve code from
+the working folder. (`--import` parses its argument as a URL: if the skill path
+contains `#`, `%` or `?`, pass the loader as a `file://` URL with those characters
+percent-encoded. Windows: use a POSIX shell such as Git Bash and a `file:///C:/…` URL.)
 
 - `--network NET` is an optional assertion; `--human` prints review text to show verbatim
   before asking for approval; `--amount` is in tokens, not wei.
@@ -146,9 +160,12 @@ Use this exact form: a bare `npx tsx` outside `scripts/` fetches an unpinned tsx
   the event or state that proves it. It blocks anything else (a call through a smart
   account or relayer, `stPNK.withdraw`): check those with `seats --dispute ID` or `status`.
 
-**Sandboxed shells.** If the helper fails before doing anything (`listen EPERM … tsx
-…pipe`, or RPC `fetch` failing with `EAI_AGAIN`), the host's sandbox is blocking it. That
-is not a verdict: rerun the same command outside the sandbox with the user's approval.
+**Sandboxed shells.** This form needs no IPC socket, and `NODE_USE_ENV_PROXY=1` lets
+Node's `fetch` use a sandbox's `HTTPS_PROXY` (Node 22.21+ or 24). If the helper still
+fails for an environment reason (RPC/IPFS `fetch` failing with `EAI_AGAIN`, `EPERM`),
+that is not a verdict. Rerun the same command, unchanged, outside the sandbox only if
+the user explicitly approves that retry: never automatically, and never to get past a
+check that blocked (`ok:false` or exit 2 is an answer, not an environment failure).
 Never build a transaction by hand instead.
 
 Every command prints one JSON object with a top-level `ok` (`--human`: text, with
@@ -246,8 +263,8 @@ Posting again for the same vote IDs replaces the text. API:
 > User: "My wallet was drawn in V1 dispute <id> on Gnosis; I chose 2. Commit and reveal it on time."
 
 With `…` = the full Helper invocation: `… seats --address 0xJuror --dispute <id>
---rpc-url $GNOSIS_RPC --human` → ACTION COMMIT; `npx -y @kleros/agentkit@0.3.0 dispute
-brief <id> --chain gnosis` shows a `single-select` ballot → `… new-salt --out
+--rpc-url $GNOSIS_RPC --human` → ACTION COMMIT; `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute
+brief <id> --chain gnosis)` shows a `single-select` ballot → `… new-salt --out
 ./<id>-r0.salt` → `… commit --dispute <id> --choice 2 --salt-file ./<id>-r0.salt
 --address 0xJuror --rpc-url $GNOSIS_RPC --human`;
 store the salt file and (gnosis, <id>, round, vote IDs, 2) durably; ask "Approve

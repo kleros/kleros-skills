@@ -11,12 +11,14 @@ behind the Dispute Resolver app. The proxy forwards the fee to the arbitrator
 juror-facing text with the user; use the bundled helper for every address, fee, ID,
 encoding, check, simulation and receipt.
 
-Plain reads on Gnosis go through the Kleros CLI, always in this pinned form (it does not
-cover Ethereum Sepolia):
+Plain reads on Gnosis go through the Kleros CLI, always in this pinned form and run
+from this skill's folder: from any other folder, `npx` can pick up a same-named package
+from that project and the CLI loads that folder's `.env` / `.env.local`. It does not
+cover Ethereum Sepolia.
 
-- courts: `npx -y @kleros/agentkit@0.3.0 court list --chain gnosis`;
-- a dispute: `npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis`;
-- its evidence: `npx -y @kleros/agentkit@0.3.0 evidence list --dispute <id> --chain gnosis`.
+- courts: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
+- a dispute: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`;
+- its evidence: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 evidence list --dispute <id> --chain gnosis)`.
 
 ## When NOT to use
 
@@ -42,7 +44,7 @@ name. It also pins the Gnosis KlerosLiquid implementation
 upgrade can change the court, fee and extra-data rules silently.
 
 Any court can take a case. Court IDs differ per network: ask the user which court, or
-list Gnosis courts with `npx -y @kleros/agentkit@0.3.0 court list --chain gnosis`;
+list Gnosis courts with `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
 Ethereum Sepolia rehearsals use court `4`. `preflight` reads the chosen court live;
 confirm it with the user from its output.
 
@@ -116,29 +118,44 @@ is extra.
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if your
-host does not. Requires Node.js 18 or newer. Install once (committed lockfile), then run
-commands from any directory (relative paths resolve against yours):
+host does not. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
+once (committed lockfile), then run commands from any directory (relative paths resolve against yours):
 
 ```bash
-npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" quote     --case CASE --rpc-url RPC [--max-fee AMOUNT]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" preflight --case CASE --rpc-url RPC [--from 0x...] [--max-fee AMOUNT] [--human]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" prepare   --case CASE --rpc-url RPC [--max-fee AMOUNT]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" simulate  --case CASE --rpc-url RPC --from 0x... [--max-fee AMOUNT]
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)
-npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" receipt   --tx 0x... --rpc-url RPC [--dispute ID]
+npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"
+NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts" COMMAND …
 ```
 
-Use this exact form: a bare `npx tsx` outside `scripts/` fetches an unpinned tsx.
+Below, `…` stands for that whole invocation up to `COMMAND`; always type it out in full.
+
+```text
+… validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]
+… quote     --case CASE --rpc-url RPC [--max-fee AMOUNT]
+… preflight --case CASE --rpc-url RPC [--from 0x...] [--max-fee AMOUNT] [--human]
+… prepare   --case CASE --rpc-url RPC [--max-fee AMOUNT]
+… simulate  --case CASE --rpc-url RPC --from 0x... [--max-fee AMOUNT]
+… evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)
+… receipt   --tx 0x... --rpc-url RPC [--dispute ID]
+```
+
+Use this exact form. It runs the locked tsx with the skill's own `tsconfig.json`,
+so nothing in your working folder or above it (a `tsconfig.json` with `paths`, a
+planted `node_modules/.bin/node`) can change which code runs. Never launch the
+helper with `npx`, `npm exec` or a `tsx` binary instead: those resolve code from
+the working folder. (`--import` parses its argument as a URL: if the skill path
+contains `#`, `%` or `?`, pass the loader as a `file://` URL with those characters
+percent-encoded. Windows: use a POSIX shell such as Git Bash and a `file:///C:/…` URL.)
 `--max-fee` is in the network's native coin. `validate` reads no RPC, always needs
 `--network`, and checks whichever of `--case`, `--metaevidence` or `--evidence` you
 pass, so a file can be checked before paying to upload it.
 
-**Sandboxed shells.** If the helper fails before doing anything (`listen EPERM … tsx
-…pipe`, or RPC/IPFS `fetch` failing with `EAI_AGAIN`), the host's sandbox is blocking
-it. That is not a verdict on the case: rerun the same command outside the sandbox with
-the user's approval. Never build the transaction by hand instead.
+**Sandboxed shells.** This form needs no IPC socket, and `NODE_USE_ENV_PROXY=1` lets
+Node's `fetch` use a sandbox's `HTTPS_PROXY` (Node 22.21+ or 24). If the helper still
+fails for an environment reason (RPC/IPFS `fetch` failing with `EAI_AGAIN`, `EPERM`),
+that is not a verdict. Rerun the same command, unchanged, outside the sandbox only if
+the user explicitly approves that retry: never automatically, and never to get past a
+check that blocked (`ok:false` or exit 2 is an answer, not an environment failure).
+Never build a transaction by hand instead.
 
 Every command prints one JSON object with a top-level `ok` (`preflight --human` prints
 text, with blocking items under a `BLOCKED — DO NOT SIGN` banner). Exit codes:
@@ -183,7 +200,7 @@ different counters.
    - the `Evidence` event carries the case's evidence group —
      `receipt --tx <evidence hash> --dispute <dispute ID>` says so in one line;
    - the evidence is **indexed and visible**: on Gnosis,
-     `npx -y @kleros/agentkit@0.3.0 evidence list --dispute <dispute ID> --chain gnosis` lists
+     `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 evidence list --dispute <dispute ID> --chain gnosis)` lists
      it. Ethereum Sepolia has no reader here, so report `chain-confirmed` there.
 
    Report "evidence submitted" only for the third; before it, say `chain-confirmed`.

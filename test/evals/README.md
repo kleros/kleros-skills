@@ -137,10 +137,8 @@ own launch line in the launch-hardening patch (2026-12).
 Models still alias the invocation (`H="…"; $H validate …`); the graders match the
 subcommand, not the launcher.
 
-**V1 skills (legacy, until they move to the hardened launch):** `kleros-v1-create-dispute`
-and `kleros-v1-juror` still document `npm --prefix <skill>/scripts exec -- tsx
-<skill>/scripts/<helper>.ts …`, so for those two helpers `prepare-helper.sh` still writes
-the old `.bin/tsx` shim (loader form + `NODE_USE_ENV_PROXY=1`) that items 2–3 describe.
+All three helpers (`kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`)
+use this launch, so `prepare-helper.sh` no longer writes a `.bin/tsx` shim for any of them.
 
 ## Why a run cannot spend money
 

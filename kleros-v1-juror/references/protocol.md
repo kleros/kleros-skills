@@ -1,8 +1,8 @@
 # Mechanics
 
 Reference; nothing here is a step. Court values (minimum stake, alpha, periods) change
-through governance: read them live with `npx -y @kleros/agentkit@0.3.0 court get <id> --chain
-gnosis`, or from `stake`'s preview on either network.
+through governance: read them live with `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain
+gnosis)`, or from `stake`'s preview on either network.
 
 ## Phases and drawing
 

@@ -34,14 +34,14 @@
       "type": "skill-md",
       "description": "Create a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepare evidence for it — MetaEvidence validation, deployment checks incl. the pinned xKlerosLiquid implementation, exact fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md",
-      "digest": "sha256:ab64a82522f4a433f950540bb954e97920e22265a82a2f80b690bfa69672a872"
+      "digest": "sha256:fe6fe8f6d7a7ac04d0dc278edb8fe9f3c0b098c03cd706d267fb461cc43edb37"
     },
     {
       "name": "kleros-v1-juror",
       "type": "skill-md",
       "description": "Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Ethereum Sepolia (test) — deployment checks, stake token (xPNK to stPNK wrap, Sepolia faucet), stake with parent-court and phase-trap checks, drawn seats and deadlines, commit-reveal or open vote, an optional off-chain vote justification, receipts; interaction only, never how to decide a case; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-v1-juror/SKILL.md",
-      "digest": "sha256:1787c3d4a43fea37e4da5d1028da1bfb2a1bc8059414079bfe0c8f5f741630e0"
+      "digest": "sha256:41d3f04c72827984d4b9eb7cef29c7c646981b15d4e9252d29fe78d5e6cc2994"
     },
     {
       "name": "openclaw-skill",

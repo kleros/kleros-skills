@@ -11,7 +11,7 @@ evidence period cannot end before every seat is drawn. The staking phase must la
 `minStakingTime` counted from the **last phase change**, not from your dispute, then the
 random number must be ready: on Gnosis that can add up to about an hour, on Ethereum
 Sepolia a few minutes. `preflight` prints the current phase;
-`npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis` prints a court's period
+`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)` prints a court's period
 lengths.
 
 ## Ruling

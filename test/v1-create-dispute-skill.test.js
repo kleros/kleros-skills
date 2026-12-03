@@ -2,7 +2,7 @@
 // behaviour (validation, extra-data encoding, argument parsing, exit codes). No RPC,
 // no IPFS: the on-chain commands are covered by v1-create-dispute-rpc.test.js.
 // The behaviour suite needs the helper's own dependencies: run
-// `npm ci --prefix kleros-v1-create-dispute/scripts` first.
+// `npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts` first.
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -24,7 +24,10 @@ const ENABLED = [
 const GNOSIS_PIN = "0x87E1bfEB31Ac4FA857a08471847122ec338F3cF2";
 const ETHEREUM = { kl: "0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069", proxy: "0x99489D7bb33539F3D1A401741E56e8f02B9AE0Cf" };
 const ETHEREUM_REFUSAL = "Ethereum mainnet (chain 1) is not enabled in this skill. Use gnosis (chain 100, production) or sepolia (chain 11155111, test).";
-const INVOKE = 'npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts"';
+// Launch hardening (see helper-launch.test.js): the lockfile's tsx loaded straight into
+// node with the skill's own tsconfig; no npm exec / npx. Shown once in full, commands as `… <cmd>`.
+const INVOKE = 'NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/prepare-v1-dispute.ts"';
+const CMD = "…";
 const COMMANDS = ["validate", "quote", "preflight", "prepare", "simulate", "evidence", "receipt"];
 const frontmatter = skill.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
 
@@ -82,14 +85,17 @@ describe("kleros-v1-create-dispute", () => {
   });
 
   it("documents every command with the path-independent, lockfile-pinned invocation", () => {
-    for (const command of COMMANDS) assert.ok(skill.includes(`${INVOKE} ${command}`), `SKILL.md does not document ${command}`);
-    assert.ok(skill.includes('npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"'));
+    assert.ok(skill.includes(`${INVOKE} COMMAND …`), "the full hardened invocation is shown");
+    for (const command of COMMANDS) assert.match(skill, new RegExp(`^${CMD} ${command}\\s`, "m"), `SKILL.md does not document ${command}`);
+    assert.ok(skill.includes('npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"'));
+    assert.doesNotMatch(skill, /npm\s+(?:--prefix\s+\S+\s+)?exec\s+--|exec -- tsx/, "npm exec puts the working folder's node_modules/.bin on PATH");
     assert.match(skill, /`\$\{CLAUDE_SKILL_DIR\}` is the directory containing this SKILL\.md/);
     assert.doesNotMatch(skill, /npx tsx\s+["$\w]/, "a bare npx tsx installs an unpinned tsx");
-    assert.ok(skill.includes(`${INVOKE} validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]`));
-    assert.ok(skill.includes(`${INVOKE} evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)`));
-    assert.ok(skill.includes(`${INVOKE} receipt   --tx 0x... --rpc-url RPC [--dispute ID]`));
-    assert.ok(skill.includes("`npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis`"), "pinned read-back command");
+    assert.ok(skill.includes(`${CMD} validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]`));
+    assert.ok(skill.includes(`${CMD} evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)`));
+    assert.ok(skill.includes(`${CMD} receipt   --tx 0x... --rpc-url RPC [--dispute ID]`));
+    assert.ok(skill.includes('`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`'), "pinned read-back command, run from the skill folder");
+    for (const line of skill.split("\n").filter((l) => l.includes("@kleros/agentkit@"))) assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@|`@kleros\/agentkit`/, `agentkit not run from the skill folder: ${line}`);
     assert.doesNotMatch(`${skill}\n${helper}`, /`kleros dispute brief/, "the read-back is always the pinned npx form");
   });
 
@@ -183,9 +189,9 @@ const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform ==
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
 const fixtures = path.join(__dirname, "fixtures", "kleros-v1-create-dispute");
 const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
-const skipReason = haveDeps ? false : "helper deps missing: run `npm ci` in kleros-v1-create-dispute/scripts";
+const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-v1-create-dispute/scripts";
 if (!haveDeps && process.env.CI) {
-  throw new Error("CI is set but kleros-v1-create-dispute/scripts deps are missing: run `npm ci --prefix kleros-v1-create-dispute/scripts` before `npm test`");
+  throw new Error("CI is set but kleros-v1-create-dispute/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts` before `npm test`");
 }
 
 function run(...args) {
@@ -496,7 +502,7 @@ describe("kleros-v1-create-dispute clean and lean", () => {
     assert.ok(skill.length <= 20_000, `SKILL.md is ${skill.length} chars; keep it at or under 20,000 (about 5,000 tokens)`);
   });
   it("never sends a host to build a transaction by hand", () => {
-    assert.match(skill, /Never build the transaction by hand instead/);
+    assert.match(skill, /Never build a transaction by hand instead/);
     assert.ok(!fs.existsSync(path.join(skillDir, "references", "contract-calls.md")), "no hand-built call recipes");
     for (const [name, text] of files) {
       for (const [, file] of text.matchAll(/references\/([\w-]+\.md)/g)) assert.ok(fs.existsSync(path.join(skillDir, "references", file)), `${name} links missing references/${file}`);

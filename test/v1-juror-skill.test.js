@@ -5,7 +5,7 @@
 // and exit codes. On-chain behaviour is in v1-juror-rpc.test.js (stubbed RPC).
 //
 // The helper suites need the helper's own dependencies:
-// `npm ci --prefix kleros-v1-juror/scripts`. Without them they are skipped with a
+// `npm ci --ignore-scripts --prefix kleros-v1-juror/scripts`. Without them they are skipped with a
 // message (and fail under CI).
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
@@ -27,7 +27,8 @@ const NETWORKS = [
   { chainId: "11155111", kl: "0x90992fb4E15ce0C59aEFfb376460Fda4Ee19C879", pin: null, token: "0xA1eE4D32bdBcA69cdb445D66fAA3804aFFa24bFE", extra: ["0x776e5853e3d61B2dFB22Bcf872a43bF9A1231e52"] },
 ];
 const ETHEREUM = ["0x988b3A538b618C7A603e1c11Ab82Cd16dbE28069", "0x93ED3FBe21207Ec2E8f2d3c3de6e058Cb73Bc04d"];
-const INVOKE = 'npm --prefix "${CLAUDE_SKILL_DIR}/scripts" exec -- tsx "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts"';
+// Launch hardening (see helper-launch.test.js): shown once in full, commands as `… <cmd>`.
+const INVOKE = 'NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${CLAUDE_SKILL_DIR}/scripts/tsconfig.json" node --import "${CLAUDE_SKILL_DIR}/scripts/node_modules/tsx/dist/loader.mjs" "${CLAUDE_SKILL_DIR}/scripts/v1-juror.ts"';
 const COMMANDS = ["status", "seats", "stake", "wrap", "faucet", "new-salt", "commit", "reveal", "vote", "justify", "receipt"];
 const JUSTIFICATION_POST = "https://kleros-api.netlify.app/.netlify/functions/put-justification";
 const JUSTIFICATION_GET = "https://kleros-api.netlify.app/.netlify/functions/get-justifications?chainId=";
@@ -81,8 +82,13 @@ describe("kleros-v1-juror SKILL.md", () => {
   });
 
   it("documents every command with the path-independent, lockfile-pinned invocation", () => {
-    for (const command of COMMANDS) assert.ok(skill.includes(`${INVOKE} ${command} `), `SKILL.md does not document ${command}`);
-    assert.ok(skill.includes('npm ci --prefix "${CLAUDE_SKILL_DIR}/scripts"'));
+    assert.ok(skill.includes(`${INVOKE} COMMAND …`), "the full hardened invocation is shown");
+    for (const command of COMMANDS) assert.match(skill, new RegExp(`^… ${command}\\s`, "m"), `SKILL.md does not document ${command}`);
+    assert.ok(skill.includes('npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"'));
+    assert.doesNotMatch(skill, /npm\s+(?:--prefix\s+\S+\s+)?exec\s+--|exec -- tsx/, "npm exec puts the working folder's node_modules/.bin on PATH");
+    for (const line of [skill, ...Object.values(references)].join("\n").split("\n").filter((l) => l.includes("npx -y @kleros/agentkit@"))) {
+      assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@/, `agentkit not run from the skill folder: ${line}`);
+    }
     assert.doesNotMatch(skill, /npx tsx\s+["$\w]/, "npx outside scripts/ installs an unpinned tsx@latest");
   });
 
@@ -145,7 +151,7 @@ describe("kleros-v1-juror SKILL.md", () => {
 
   it("pins the same tsx and viem as the V2 helper, with a committed lockfile", () => {
     assert.deepEqual(pkg.dependencies, { tsx: v2pkg.dependencies.tsx, viem: v2pkg.dependencies.viem });
-    assert.equal(pkg.engines.node, ">=18");
+    assert.equal(pkg.engines.node, ">=22", "agentkit 0.3.0 needs Node 22");
     assert.equal(pkg.private, true);
     const lock = JSON.parse(fs.readFileSync(path.join(skillDir, "scripts", "package-lock.json"), "utf8"));
     assert.equal(lock.packages["node_modules/viem"].version, v2pkg.dependencies.viem);
@@ -236,9 +242,9 @@ const script = path.join(scriptsDir, "v1-juror.ts");
 const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
 const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
-const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --prefix kleros-v1-juror/scripts`";
+const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts --prefix kleros-v1-juror/scripts`";
 if (!haveDeps && process.env.CI) {
-  throw new Error("CI is set but kleros-v1-juror/scripts deps are missing: run `npm ci --prefix kleros-v1-juror/scripts` before `npm test`");
+  throw new Error("CI is set but kleros-v1-juror/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-v1-juror/scripts` before `npm test`");
 }
 function run(...args) {
   return new Promise((resolve, reject) => {

@@ -104,6 +104,49 @@ describe("kleros-create-dispute launch from a hostile working folder", { skip: c
 });
 
 // ---------------------------------------------------------------------------
+// V1 skills (kleros-v1-create-dispute, kleros-v1-juror): the full invocation is shown
+// once, ending in ` COMMAND …`; each test fills in an offline command.
+// ---------------------------------------------------------------------------
+for (const [name, helperFile, command, expect] of [
+  ["kleros-v1-create-dispute", "prepare-v1-dispute.ts", "--help", /^usage: prepare-v1-dispute\.ts <command>/m],
+  ["kleros-v1-juror", "v1-juror.ts", "--help", /^usage: v1-juror\.ts <command>/m],
+]) {
+  const skillDir = path.join(root, name);
+  const skillMd = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
+  const have = fs.existsSync(path.join(skillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs"));
+  if (!have && process.env.CI) throw new Error(`CI is set but ${name}/scripts deps are missing: run \`npm ci --ignore-scripts --prefix ${name}/scripts\` before \`npm test\``);
+  describe(`${name} launch from a hostile working folder`, { skip: have ? false : `helper deps missing: run \`npm ci --ignore-scripts\` in ${name}/scripts` }, () => {
+    let hostile;
+    before(() => { hostile = hostileFolder(); });
+    after(() => fs.rmSync(hostile.dir, { recursive: true, force: true }));
+
+    it("runs the skill's own helper: no tsconfig paths hijack, no planted node", () => {
+      const line = skillMd.split("\n").find((l) => l.endsWith(`scripts/${helperFile}" COMMAND …`));
+      assert.ok(line, "SKILL.md shows the full invocation ending in COMMAND …");
+      const result = sh(line.replace(/ COMMAND …$/, ` ${command}`), hostile.work, { CLAUDE_SKILL_DIR: skillDir });
+      assert.equal(result.code, 0, result.out);
+      assert.ok(!result.out.includes(MARKER), result.out);
+      assert.deepEqual(planted(hostile.dir), []);
+      assert.match(result.stdout, expect);
+    });
+
+    it("the hostile folder really is hostile for this helper", () => {
+      const loader = path.join(skillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs");
+      const result = sh(`node --import "${loader}" "${path.join(skillDir, "scripts", helperFile)}" --help`, hostile.work, { TSX_TSCONFIG_PATH: "" });
+      assert.notEqual(result.code, 0, `expected the planted viem to break the helper:\n${result.out}`);
+      assert.match(result.out, /does not provide an export named|HIJACKED/);
+    });
+
+    it("runs the Kleros CLI from the skill folder only", () => {
+      const refs = fs.readdirSync(path.join(skillDir, "references")).map((f) => fs.readFileSync(path.join(skillDir, "references", f), "utf8"));
+      const calls = [skillMd, ...refs].join("\n").match(/[^`]*npx -y @kleros\/agentkit@[^`]*/g) ?? [];
+      assert.ok(calls.length > 0);
+      for (const call of calls) assert.match(call, /^\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@0\.3\.0 /, call);
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // kleros-ipfs-upload
 // ---------------------------------------------------------------------------
 const upSkillDir = path.join(root, "kleros-ipfs-upload");
