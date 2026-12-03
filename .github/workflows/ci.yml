@@ -14,9 +14,11 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs are cancelled; dev pushes always run to completion, so
+# every dev commit gets a result.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
