@@ -16,9 +16,9 @@
  * Run standalone:
  *
  *   cd path/to/this-dir
- *   npm ci
+ *   npm ci --ignore-scripts
  *   CDP_API_KEY_ID=... CDP_API_KEY_SECRET=... CDP_WALLET_SECRET=... \
- *     CDP_ACCOUNT_NAME=blaise-main npx tsx pay-and-upload-cdp.ts ./somefile.txt
+ *     CDP_ACCOUNT_NAME=blaise-main TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs pay-and-upload-cdp.ts /abs/path/somefile.txt
  *
  * Env vars (precedence: process env > CDP_CREDS_PATH file):
  *   CDP_API_KEY_ID      CDP API key ID (required)
@@ -33,7 +33,7 @@
  *
  * Output:
  *   stdout = one CID per line (matches scripts/pay-and-upload.ts so capture
- *            with $(npx tsx pay-and-upload-cdp.ts ...) works the same way).
+ *            with $(… pay-and-upload-cdp.ts ...) works the same way).
  *   stderr = diagnostics (payer address, USDC balance, POST line, derived URLs).
  */
 

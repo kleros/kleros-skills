@@ -506,3 +506,34 @@ describe("sync-master.yml behaviour", { skip: !hasYq && !inCI && "yq not install
     });
   });
 });
+
+// ci.yml runs untrusted PR code (fork PRs included), so it must stay read-only:
+// pull_request (never pull_request_target), contents: read, no secrets or
+// environment, no persisted checkout credentials, actions pinned by SHA.
+describe("ci.yml stays read-only", { skip: !hasYq && !inCI && "yq not installed locally" }, () => {
+  const wf = () =>
+    JSON.parse(execFileSync("yq", ["-o=json", ".", path.join(workflowDir, "ci.yml")], { encoding: "utf8" }));
+
+  it("triggers only on pull_request / push to dev, with a read-only token", () => {
+    const ci = wf();
+    assert.deepStrictEqual(Object.keys(ci.on).sort(), ["pull_request", "push"]);
+    assert.deepStrictEqual(ci.on.pull_request.branches, ["dev"]);
+    assert.deepStrictEqual(ci.on.push.branches, ["dev"]);
+    assert.deepStrictEqual(ci.permissions, { contents: "read" });
+    for (const [name, job] of Object.entries(ci.jobs)) {
+      assert.deepStrictEqual(job.permissions, { contents: "read" }, `${name} permissions`);
+      assert.strictEqual(job.environment, undefined, `${name} must not use an environment`);
+    }
+    assert.doesNotMatch(JSON.stringify(ci), /secrets\.|pull_request_target|github\.event\./, "no secrets, no pull_request_target, no event-field interpolation");
+  });
+
+  it("checks out without persisted credentials and pins every action by SHA", () => {
+    for (const job of Object.values(wf().jobs)) {
+      for (const step of job.steps) {
+        if (!step.uses) continue;
+        assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, `${step.uses} must be pinned by full SHA`);
+        if (step.uses.startsWith("actions/checkout@")) assert.strictEqual(step.with?.["persist-credentials"], false);
+      }
+    }
+  });
+});

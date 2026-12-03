@@ -1,0 +1,71 @@
+name: CI
+
+# Test suite on every PR into dev and every push to dev. Mirrors the release
+# workflow's quality gate (sync-master.yml) so problems show up before a tag,
+# not at release time. Read-only: no secrets, no environment, no credentials
+# persisted. `pull_request` (never `pull_request_target`), so fork PRs run with
+# a read-only token and no secrets.
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+# Superseded PR runs are cancelled; dev pushes always run to completion, so
+# every dev commit gets a result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v6.0.3
+        with:
+          persist-credentials: false
+
+      # No root lockfile (the root package has no dependencies), so the npm
+      # cache is keyed on the helper and eval lockfiles.
+      - name: Set up Node (volta pin in package.json)
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v6.4.0
+        with:
+          node-version-file: package.json
+          cache: npm
+          cache-dependency-path: |
+            kleros-create-dispute/scripts/package-lock.json
+            kleros-ipfs-upload/scripts/package-lock.json
+            kleros-v1-create-dispute/scripts/package-lock.json
+            kleros-v1-juror/scripts/package-lock.json
+            test/evals/package-lock.json
+
+      # Same installs as the release quality gate. --ignore-scripts: no
+      # third-party install hooks; the tests need no native builds.
+      - name: Install skill helper deps
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-create-dispute/scripts
+          npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-ipfs-upload/scripts
+          npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-v1-create-dispute/scripts
+          npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-v1-juror/scripts
+          npm ci --ignore-scripts --no-audit --no-fund --prefix test/evals
+
+      - name: npm test
+        run: npm test
+
+      - name: Eval graders (free, no model calls)
+        run: npm run eval:check
+
+      - name: Digest freshness
+        run: |
+          npm run update-digests
+          git diff --exit-code -- .well-known/agent-skills/index.json || {
+            echo "::error::.well-known/agent-skills/index.json digests are stale: run 'npm run update-digests' and commit the result."
+            exit 1
+          }

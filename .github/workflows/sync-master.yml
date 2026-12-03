@@ -200,11 +200,13 @@ jobs:
       # -----------------------------------------------------------------------
       # 3. Quality gate — test suite must pass before `sync` may run.
       # -----------------------------------------------------------------------
+      # --ignore-scripts: same install the skill documents (test/helper-launch.test.js
+      # runs the documented launch line against it).
       - name: Install skill helper deps (tests exercise them)
         run: |
-          npm ci --prefix kleros-create-dispute/scripts
-          npm ci --prefix kleros-v1-create-dispute/scripts
-          npm ci --prefix kleros-v1-juror/scripts
+          npm ci --ignore-scripts --prefix kleros-create-dispute/scripts
+          npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts
+          npm ci --ignore-scripts --prefix kleros-v1-juror/scripts
 
       # Payment-guard tests (test/ipfs-upload-payment-guard.test.js) run the
       # upload runner against the locked x402 SDK. --ignore-scripts: the tests

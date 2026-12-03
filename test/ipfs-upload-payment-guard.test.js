@@ -14,7 +14,7 @@
 //    local 127.0.0.1 x402 stand-in, signing with a throwaway key (0x11…11,
 //    worthless; signatures never leave the loopback server).
 //
-// 2 and 3 skip when deps are missing: `npm ci` in kleros-ipfs-upload/scripts.
+// 2 and 3 skip when deps are missing: `npm ci --ignore-scripts` in kleros-ipfs-upload/scripts.
 
 const { describe, it, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -36,7 +36,7 @@ const haveDeps =
   fs.existsSync(tsxLoader) && fs.existsSync(path.join(scriptsDir, "node_modules", "@x402", "fetch"));
 // Locally, missing deps skip; in CI (the release gate installs them) they fail.
 const inCI = process.env.CI === "true";
-const skipReason = haveDeps || inCI ? false : "upload deps missing: run `npm ci` in kleros-ipfs-upload/scripts";
+const skipReason = haveDeps || inCI ? false : "upload deps missing: run `npm ci --ignore-scripts` in kleros-ipfs-upload/scripts";
 
 const BASE_USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const TEST_KEY = "0x" + "11".repeat(32);

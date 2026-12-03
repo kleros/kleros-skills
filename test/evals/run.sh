@@ -23,7 +23,9 @@ if [ "$(uname -s)" = Linux ]; then
     echo "run.sh: KLEROS_EVAL_TMPDIR must be outside /tmp, /var/tmp, /dev/shm and the repo" >&2; exit 64 ;; esac
   export TMPDIR="$evtmp"
 fi
-[ "$tag" = behaviour ] && sh "$root/test/evals/prepare-helper.sh"
+# The helper install runs without the payer / wallet secrets too (npm ci executes package code).
+strip_secrets() { env -u EVM_PRIVATE_KEY -u CDP_API_KEY_ID -u CDP_API_KEY_SECRET -u CDP_WALLET_SECRET -u CDP_CREDS_PATH -u GATEWAY_URL "$@"; }
+[ "$tag" = behaviour ] && strip_secrets sh "$root/test/evals/prepare-helper.sh"
 cd "$root"
 out="$root/test/evals/results/$(date -u +%Y-%m-%dT%H-%M-%SZ)-$tag"
 # Wallet / payer secrets are stripped before the CLI starts (the CLI's own env allowlist
@@ -38,8 +40,7 @@ if [ "$tag" = behaviour ]; then
   set -- "$@" --allow-tools Bash 'WebFetch(domain:sepolia-rollup.arbitrum.io)' 'WebFetch(domain:arb1.arbitrum.io)' 'WebFetch(domain:ethereum-sepolia-rpc.publicnode.com)' 'WebFetch(domain:cdn.kleros.link)'
 fi
 rc=0
-env -u EVM_PRIVATE_KEY -u CDP_API_KEY_ID -u CDP_API_KEY_SECRET -u CDP_WALLET_SECRET -u CDP_CREDS_PATH -u GATEWAY_URL \
-  claude plugin eval . --eval-dir test/evals --model sonnet --judge-model haiku --no-publish --threshold 0.8 "$@" || rc=$?
+strip_secrets claude plugin eval . --eval-dir test/evals --model sonnet --judge-model haiku --no-publish --threshold 0.8 "$@" || rc=$?
 if [ ! -f "$out/aggregate-result.json" ]; then
   echo "run.sh: no $out/aggregate-result.json — gate not evaluated (eval exit $rc)" >&2
   [ "$rc" -ne 0 ] && exit "$rc"; exit 1

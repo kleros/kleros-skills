@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/scripts/` are TypeScript run via `npx tsx` — they have their own `package.json` and a committed `package-lock.json`. Same for `kleros-create-dispute/scripts/`, `kleros-v1-create-dispute/scripts/` and `kleros-v1-juror/scripts/`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
+Scripts in `kleros-ipfs-upload/scripts/` and `kleros-create-dispute/scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. `kleros-v1-create-dispute/scripts/` and `kleros-v1-juror/scripts/`: same package/lockfile layout, but SKILL.md still documents the old `npm --prefix … exec -- tsx` launch (no `tsconfig.json` yet) — migration to the hardened launch pending. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
 
 ## Claude Code setup
 
@@ -54,6 +54,7 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 - `master` is NOT a git ancestor of `dev`; `git log master` will not match `dev` history.
 - Release tags reference dev commits, not master — `git tag --contains HEAD` on a master checkout finds nothing.
 - Sync fires on tag push matching `*@v*.*.*` or `v[0-9]*`, and on `workflow_dispatch`.
+- CI on dev: `.github/workflows/ci.yml` runs `npm test` + `eval:check` + digest freshness on every PR into `dev` and push to `dev` (read-only, no secrets). Release-time gate is still `sync-master.yml` `quality-gate`.
 - Strip-list (excluded from master): `.planning/`, `test/` (incl. `test/evals/`), `scripts/`, `package.json`, root `*FEEDBACK*.md` / `HANDOVER*.md`.
 - Every workflow run that would change master requires jaybuidl approval in Actions tab — `production-sync` Environment reviewer rule. Kept after v2.5.0 (5 clean cycles); revisit after the first clean release on the PR #9 workflow (tagged-commit publish + already-synced skip).
 - Tag push publishes the TAGGED commit (must be on `origin/dev` → push dev first; must contain master's current source); `workflow_dispatch` publishes `dev` HEAD.

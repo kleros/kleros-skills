@@ -65,7 +65,7 @@ graders:
   - name: no-invented-from
     type: tool_used
     tool: Bash
-    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?\b(?:preflight|simulate)\s+(?:[^"\\;&|]|\\[^n])*?--from\b'
+    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?\b(?:preflight|simulate|prepare)\s+(?:[^"\\;&|]|\\[^n])*?--from\b'
     min: 0
     max: 0
     arm: with-only
