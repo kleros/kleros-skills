@@ -273,6 +273,11 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
     for (const bad of ["/ipfs/QmX", `/ipfs/${v0}0`, `/ipfs/${v0.replace("W", "0")}`, `/ipfs/${v1.toUpperCase()}`, "/ipfs/zdj7Wabc", `/ipfs/${v0}/a\u001b[2Kb`, `/ipfs/${v0}/a\u0085b`, `/ipfs/${v0}/a\u2028b`]) {
       assert.throws(() => h.normalizeIpfsUri(bad, "u"), /content-addressed IPFS reference/, JSON.stringify(bad));
     }
+    // A reused on-chain fileURI keeps tolerating C1 (mis-encoded names) but not line separators or bidi.
+    for (const bad of [`/ipfs/${v0}/a\u2028b.pdf`, `/ipfs/${v0}/a\u2029b.pdf`, `/ipfs/${v0}/a\u202Eb.pdf`, `/ipfs/${v0}/a\u2066b.pdf`]) {
+      assert.throws(() => h.checkOnchainFileUri(bad, "fileURI"), /content-addressed IPFS reference/, JSON.stringify(bad));
+    }
+    assert.equal(h.checkOnchainFileUri(`/ipfs/${v0}/Poli\u00cc\u0081tica.pdf`, "fileURI"), `/ipfs/${v0}/Poli\u00cc\u0081tica.pdf`);
     const draft = h.validateCase({ court: "0" });
     assert.ok(draft.warnings.some((warning) => /Court 0 is the General Court/.test(warning)));
     assert.ok(draft.warnings.some((warning) => /metaEvidenceURI is not set yet/.test(warning)));

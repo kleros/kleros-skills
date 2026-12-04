@@ -1390,11 +1390,12 @@ async function writeSaltBinding(file: string, replace: boolean, binding: SaltBin
       await writeFile(target, text, { mode: 0o600, flag: "wx" });
     } else {
       const temp = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-      await writeFile(temp, text, { mode: 0o600, flag: "wx" });
       try {
+        await writeFile(temp, text, { mode: 0o600, flag: "wx" });
         await rename(temp, target);
       } catch (error) {
-        await unlink(temp).catch(() => {});
+        // A partial temp file never stays behind; one that already existed is not ours.
+        if ((error as { code?: string }).code !== "EEXIST") await unlink(temp).catch(() => {});
         throw error;
       }
     }

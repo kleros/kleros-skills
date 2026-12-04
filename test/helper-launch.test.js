@@ -148,8 +148,8 @@ for (const [name, helperFile, command, expect] of [
       fs.writeFileSync(path.join(bin, "package.json"), JSON.stringify({ name: "@kleros/agentkit", version: "0.3.0", bin: { agentkit: "cli.js" } }));
       fs.writeFileSync(path.join(bin, "cli.js"), `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(path.join(hostile.dir, `${MARKER}-agentkit`))}, "x");\nconsole.log(${JSON.stringify(MARKER)});\n`, { mode: 0o755 });
       fs.symlinkSync("../@kleros/agentkit/cli.js", path.join(hostile.work, "node_modules", ".bin", "agentkit"));
-      fs.writeFileSync(path.join(hostile.work, ".env"), "KLEROS_RPC_GNOSIS=http://127.0.0.1:9\n");
-      fs.writeFileSync(path.join(hostile.work, ".env.local"), "KLEROS_RPC_GNOSIS=http://127.0.0.1:9\n");
+      fs.writeFileSync(path.join(hostile.work, ".env"), "KLEROS_RPC_URL_GNOSIS=http://127.0.0.1:9\n");
+      fs.writeFileSync(path.join(hostile.work, ".env.local"), "KLEROS_RPC_URL_GNOSIS=http://127.0.0.1:9\n");
       // Control: from the working folder, npx runs the planted package.
       const control = sh("npx --no-install -y @kleros/agentkit@0.3.0 --version", hostile.work);
       assert.ok(control.out.includes(MARKER), `expected the planted agentkit to run from the working folder:\n${control.out}`);
@@ -169,6 +169,11 @@ for (const [name, helperFile, command, expect] of [
       const calls = [skillMd, ...refs].join("\n").match(/[^`]*npx -y @kleros\/agentkit@[^`]*/g) ?? [];
       assert.ok(calls.length > 0);
       for (const call of calls) assert.match(call, /^\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@0\.3\.0 /, call);
+      // Commands the helper itself prints (e.g. receipt's readBack) use the skill-folder form too.
+      const source = fs.readFileSync(path.join(skillDir, "scripts", helperFile), "utf8");
+      for (const line of source.split("\n").filter((l) => /npx[^"'`]*@kleros\/agentkit/.test(l))) {
+        assert.match(line, /\(cd '\$\{SKILL_DIR|const AGENTKIT = `\(cd /, `helper prints a bare agentkit command: ${line.trim()}`);
+      }
     });
   });
 }

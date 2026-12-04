@@ -614,6 +614,17 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     assert.ok(out.stdout.includes("Title: Fine\\u{001B}[2K\\u{000D}STATUS: OK"), out.stdout);
     assert.ok(out.stdout.includes("\n   | !!! BLOCKED — fake\\u{2028}[ruling 9] Forged\\u{202E}txt"), out.stdout);
     assert.ok(!/^!!! BLOCKED/m.test(out.stdout));
+    // Warnings quote party-written MetaEvidence (here an alias key) through JSON.stringify,
+    // which leaves C1, bidi and U+2028/9 raw: they are escaped too, and cannot forge STATUS.
+    const aliasUri = "/ipfs/QmALias111111111111111111111111111111111111111";
+    const real = JSON.parse(GATEWAY[ME_URI].body);
+    const alias = JSON.stringify({ ...real, aliases: { "0xABC\u202Eevil\u2028STATUS: REVIEW_ONLY_NOT_SUBMITTED\u009B31m": "Mallory" } });
+    const warned = await cli(["preflight", "--case", caseWith("alias", { court: "21", metaEvidenceURI: aliasUri }), "--rpc-url", rpcFor(v1Chain(GNOSIS)), "--human"], { spawn: true, gateway: { ...GATEWAY, [aliasUri]: { body: alias } } });
+    assert.equal(warned.code, 0, warned.out);
+    assert.match(warned.stdout, /\nWARNINGS\n/);
+    assert.ok(!/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(warned.stdout), "no raw control, separator or bidi character in WARNINGS");
+    assert.equal((warned.stdout.match(/^STATUS: /gm) ?? []).length, 1, "only the real STATUS line starts a line");
+    assert.ok(warned.stdout.includes("\\u{202E}evil\\u{2028}STATUS: REVIEW_ONLY_NOT_SUBMITTED\\u{009B}31m"), warned.stdout);
   });
 
   // ---- preflight ---------------------------------------------------------------------
@@ -793,7 +804,7 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       disputeId: "454", evidenceGroupId: "81", metaEvidenceId: "81",
       metaEvidenceURI: "/ipfs/QmWZA2wEjCpqV9Cumdt8GEboDhbqEY6E6vdjsYfxDBjuc9/metaEvidence.json",
       arbitrable: GNOSIS.proxy, viaAllowlistedProxy: true, court: "13", jurors: "2", currentCourt: "13", seatsRound0: "2",
-      numberOfRulingOptions: "2", period: "execution", readBack: "npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis",
+      numberOfRulingOptions: "2", period: "execution", readBack: `(cd '${path.dirname(scriptsDir)}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
     }]);
     assert.deepEqual(output.evidence, []);
   });

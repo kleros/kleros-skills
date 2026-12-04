@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   BaseError,
   createPublicClient,
@@ -222,7 +223,7 @@ const ONCHAIN_FILE_URI_PATTERN = new RegExp(`^/ipfs/${CID}(/[^/?#%\\\\\\x00-\\x1
 const C1_CONTROL = /[\u0080-\u009f]/u;
 export function checkOnchainFileUri(raw: string, field: string) {
   if (/^ipfs:\/\//i.test(raw)) throw new Error(`${field} ${JSON.stringify(raw)} uses the ipfs:// scheme, which Kleros V1 interfaces do not read`);
-  if (!ONCHAIN_FILE_URI_PATTERN.test(raw) || INVISIBLE.test(raw) || raw.split("/").some((segment) => segment === "." || segment === ".." || segment.trim() !== segment)) {
+  if (!ONCHAIN_FILE_URI_PATTERN.test(raw) || INVISIBLE.test(raw) || /[\u2028\u2029]/u.test(raw) || raw.split("/").some((segment) => segment === "." || segment === ".." || segment.trim() !== segment)) {
     throw new Error(`${field} must be a content-addressed IPFS reference /ipfs/<CID>[/<path>], got ${JSON.stringify(raw)}`);
   }
   return raw;
@@ -263,9 +264,16 @@ async function fetchFromGateway<T>(uri: string, field: string, fetchImpl: typeof
   throw new CliError(`${field} ${uri} could not be retrieved from the Kleros IPFS gateway (${reason}). Upload the real file with the kleros-ipfs-upload skill and use the CID it returns; never write a CID you did not receive from an upload. Checked: ${url}`, "input");
 }
 
+/// The pinned Kleros CLI, run from this skill's folder: from any other folder `npx`
+/// can resolve a same-named package from that project and agentkit loads that
+/// folder's .env / .env.local. Close the parenthesis after the arguments.
+const SKILL_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
+const AGENTKIT = `(cd '${SKILL_DIR.replace(/'/g, "'\\''")}' && npx -y @kleros/agentkit@0.3.0`;
+
 /// A CID-shaped string proves nothing: an invented one is still CID-shaped. The
 /// Kleros gateway answers 4xx for garbage and 5xx/timeout for a CID nobody pinned,
-/// and an identity CID such as `bafkqaaa` resolves to zero bytes. Content the
+/// and an empty upload resolves to zero bytes (identity CIDs such as `bafkqaaa` never
+/// get here: the CID pattern refuses them). Content the
 /// gateway cannot serve is content jurors cannot read: every outcome but non-empty
 /// bytes is a hard stop.
 export function checkIpfsResolves(uri: string, field: string, fetchImpl: typeof fetch = fetch): Promise<Check> {
@@ -1082,7 +1090,7 @@ function formatHumanPreflight(review: Preflight) {
     "KLEROS V1 DISPUTE PREFLIGHT — REVIEW ONLY",
     "Nothing was uploaded, signed, or submitted by this command.",
     "",
-    ...(review.blocking.length > 0 ? ["!!! BLOCKED — DO NOT SIGN OR BROADCAST !!!", ...review.blocking.map((item) => `!!! ${item}`), ""] : []),
+    ...(review.blocking.length > 0 ? ["!!! BLOCKED — DO NOT SIGN OR BROADCAST !!!", ...review.blocking.map((item) => `!!! ${displayText(item, "!!!   | ")}`), ""] : []),
     "NETWORK",
     `Target: ${review.network.label} (chain ${review.network.chainId})${review.network.production ? "" : " — TEST NETWORK"}`,
     "",
@@ -1157,8 +1165,8 @@ function formatHumanPreflight(review: Preflight) {
     `Calldata: ${review.transaction.calldata}`,
   );
   const otherWarnings = review.warnings.filter((warning) => !review.blocking.includes(warning));
-  if (otherWarnings.length > 0) lines.push("", "WARNINGS", ...otherWarnings.map((warning) => `- ${warning}`));
-  if (review.blocking.length > 0) lines.push("", "BLOCKING (resolve before any approval)", ...review.blocking.map((item) => `- ${item}`));
+  if (otherWarnings.length > 0) lines.push("", "WARNINGS", ...otherWarnings.map((warning) => `- ${displayText(warning)}`));
+  if (review.blocking.length > 0) lines.push("", "BLOCKING (resolve before any approval)", ...review.blocking.map((item) => `- ${displayText(item)}`));
   lines.push("", `STATUS: ${review.status}${review.ok ? "" : " — BLOCKED"}`, review.nextStep);
   return lines.join("\n");
 }
@@ -1434,7 +1442,7 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
       seatsRound0: seats.toString(),
       numberOfRulingOptions: options.toString(),
       period: PERIODS[klDispute.period] ?? String(klDispute.period),
-      readBack: network.agentkitChain ? `npx -y @kleros/agentkit@0.3.0 dispute brief ${creation.disputeId} --chain ${network.agentkitChain}` : null,
+      readBack: network.agentkitChain ? `${AGENTKIT} dispute brief ${creation.disputeId} --chain ${network.agentkitChain})` : null,
     });
   }
   for (const one of proxyDisputes) {

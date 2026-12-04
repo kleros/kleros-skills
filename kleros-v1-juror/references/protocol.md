@@ -13,7 +13,8 @@ the permissionless `drawJurors(disputeID, iterations)`.
 
 ## Periods end early
 
-`passPeriod` may move a dispute on before the nominal deadline: the commit period as
+A period only moves when someone (normally a keeper bot) calls `passPeriod`, and that
+call may come before the nominal deadline: in a hidden-vote court the commit period as
 soon as every seat committed, the vote period as soon as every seat voted, and an
 appeal round's evidence period once drawing completes. Poll `seats` well inside the
 shortest period instead of sleeping until a deadline.
