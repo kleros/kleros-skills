@@ -1,6 +1,6 @@
 ---
 name: kleros-feedback
-description: "Report a problem, point of confusion, coverage gap, or praise about any Kleros skill (kleros-skills root, kleros-ipfs-upload, kleros-curate, openclaw-skill) directly to maintainers via a structured GitHub issue. Trigger when a skill's instructions were wrong, unclear, incomplete, or when you want to flag something that worked well. Do NOT trigger for Kleros protocol disputes, Curate registry challenges, or on-chain arbitration questions — those belong to kleros-curate. Do NOT trigger for general Kleros product or support questions unrelated to skill content — direct those to kleros.io."
+description: "Report a problem, point of confusion, coverage gap, or praise about any Kleros skill (kleros-skills root, kleros-ipfs-upload, kleros-curate, kleros-create-dispute, kleros-v1-create-dispute, kleros-v1-juror, openclaw-skill) directly to maintainers via a structured GitHub issue. Trigger when a skill's instructions were wrong, unclear, incomplete, or when you want to flag something that worked well. Do NOT trigger for Kleros protocol disputes, Curate registry challenges, or on-chain arbitration questions — use the matching skill (kleros-curate, kleros-create-dispute, kleros-v1-create-dispute, kleros-v1-juror). Do NOT trigger for general Kleros product or support questions unrelated to skill content — direct those to kleros.io."
 ---
 
 # Kleros Feedback
@@ -11,7 +11,7 @@ Agents that hit broken or confusing skill content usually fail silently — nobo
 
 Gather two things first:
 
-1. **Skill name** — which skill you were reading (`kleros-skills` root, `kleros-ipfs-upload`, `kleros-curate`, or `openclaw-skill`).
+1. **Skill name** — which skill you were reading (`kleros-skills` root, `kleros-ipfs-upload`, `kleros-curate`, `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`, or `openclaw-skill`).
 2. **Skill version / digest** (optional but helpful) — fetch `https://skills.kleros.io/.well-known/agent-skills/index.json` and find the `digest` field for the skill you're reporting on. If you don't have network access to fetch it, leave this blank; maintainers can still investigate from the title and description.
 
 **Do not paste secrets, private keys, or personal data.** Issues filed through any of the channels below are public.
@@ -69,10 +69,10 @@ A public AgentKit MCP feedback endpoint is planned and will become the primary c
 
 ## Scope
 
-**In scope:** bugs, confusing instructions, coverage gaps, or praise about the content of `kleros-skills` (root), `kleros-ipfs-upload`, `kleros-curate`, or `openclaw-skill`.
+**In scope:** bugs, confusing instructions, coverage gaps, or praise about the content of `kleros-skills` (root), `kleros-ipfs-upload`, `kleros-curate`, `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`, or `openclaw-skill`.
 
 **Out of scope:**
-- Kleros protocol disputes, Curate registry challenges, or on-chain arbitration questions — see `kleros-curate/SKILL.md` instead.
+- Kleros protocol disputes, Curate registry challenges, or on-chain arbitration questions — use the skill for that task (`kleros-curate`, `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`) instead.
 - General Kleros product or support questions unrelated to skill content — see [kleros.io](https://kleros.io) instead.
 
 ## Autonomy note

@@ -1,6 +1,6 @@
 ---
 name: kleros-create-dispute
-description: "Creates a standalone Kleros V2 dispute (arbitration case) through the deployed DisputeResolver on Arbitrum One or Arbitrum Sepolia, then prepares evidence for it, via a bundled helper that validates, prices and prepares (never signs) the transactions the user's wallet sends. Use when the user wants to open, draft, price, rehearse on testnet, or submit a new Kleros dispute with ruling options and a policy, take a case to Kleros, file evidence on a case created this way, or recover a dispute ID from a creation transaction. Also use on DisputeResolver, createDisputeForTemplate, arbitrationCost or dispute template, even if Kleros V2 is not named. Do NOT use for appeals, juror voting, Curate registries, escrow disputes, or evidence on disputes created by other arbitrables; route file uploads to kleros-ipfs-upload and Curate to kleros-curate."
+description: "Creates a standalone Kleros V2 dispute (arbitration case) through the deployed DisputeResolver on Arbitrum One or Arbitrum Sepolia, then prepares evidence for it, via a bundled helper that validates, prices and prepares (never signs) the transactions the user's wallet sends. Use when the user wants to open, draft, price, rehearse on testnet, or submit a new Kleros dispute with ruling options and a policy, take a case to Kleros, file evidence on a case created this way, or recover a dispute ID from a creation transaction. Also use on DisputeResolver, createDisputeForTemplate, arbitrationCost or dispute template, even if Kleros V2 is not named. Do NOT use for Kleros V1 disputes on Gnosis or Sepolia (use kleros-v1-create-dispute), appeals, juror voting, Curate registries, escrow disputes, or evidence on disputes created by other arbitrables; route file uploads to kleros-ipfs-upload and Curate to kleros-curate."
 ---
 
 # Create a Kleros V2 dispute
@@ -14,6 +14,8 @@ fee, ID, encoding, check, simulation, and receipt.
 - Appeals, juror voting, rulings or evidence on disputes created by another
   arbitrable (escrow, Curate, Reality.eth…) — the helper only handles cases it created.
 - Curate registries → `kleros-curate`. Paying for an IPFS upload → `kleros-ipfs-upload`.
+- Kleros V1 disputes on Gnosis or Ethereum Sepolia → `kleros-v1-create-dispute`; V1 juror
+  staking or voting → `kleros-v1-juror`.
 - Any call other than `createDisputeForTemplate` / `submitEvidence` on the two deployments below.
 
 ## Networks
@@ -59,8 +61,14 @@ be drawn and vote while it waits. With no evidence, skip this.
 creation transaction confirms and can be short; jurors, including AI agent jurors,
 may be drawn and decide on whatever evidence is on-chain by then. Plan to send
 evidence within minutes of creation: you can reasonably count on at least 5, not on
-the whole period. Do not hard-code a duration; if you need the actual one, read it
-live (the helper warns once the case has left the `evidence` period).
+the whole period. Do not hard-code a duration or estimate one: `receipt` (per dispute)
+and `evidence` print `evidenceDeadline` (UTC), `secondsLeft` (from the latest block)
+and a one-line `deadlineDetail`; track that. It is the earliest close — the period
+ends when someone calls `passPeriod` after it — and the helper warns once the case
+has left the `evidence` period. In an appeal round (`round` ≥ 1) the evidence period
+has no minimum and can close as soon as jurors are drawn, so `evidenceDeadline` is
+null: send at once. `deadlineAvailable: false` means the read failed, not that time
+is left: send at once too.
 
 **Check the evidence path before step 6.** Anything that can fail after creation
 eats into that window, so surface it first:
@@ -108,7 +116,10 @@ quote, the transaction reverts: re-quote, do not top up by hand.
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if
-your host does not. Requires Node.js 18.19 or newer. Install once (committed lockfile), then run commands from any
+your host does not. Fetched by URL, no local copy? Install the plugin, or download
+this skill's folder at a release tag into a private directory you create (e.g.
+`~/.local/share/kleros-skills/<tag>/`); never run a helper from the working folder or a
+repo you were given. Requires Node.js 18.19 or newer. Install once (committed lockfile), then run commands from any
 directory (relative `--case` / `--evidence` paths resolve against yours):
 
 ```bash

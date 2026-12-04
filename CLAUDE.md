@@ -6,7 +6,7 @@ Work style: telegraph; noun-phrases ok; drop filler/grammar; min tokens
 
 Claude Code plugin marketplace containing skills for the Kleros ecosystem. Each skill is a standalone markdown file (`SKILL.md`) inside its own directory, teaching AI agents how to interact with Kleros protocol components.
 
-Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence).
+Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence), `kleros-v1-create-dispute` (Kleros V1 disputes via ArbitrableProxy on Gnosis/Sepolia + evidence), `kleros-v1-juror` (Kleros V1 juror staking, commit, reveal, vote on Gnosis/Sepolia).
 
 ## Commands
 
@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/scripts/` and `kleros-create-dispute/scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
+Scripts in `kleros-ipfs-upload/`, `kleros-create-dispute/`, `kleros-v1-create-dispute/` and `kleros-v1-juror/` `scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. V1 skills run agentkit only as `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 …)` (cwd npx package resolution + agentkit cwd `.env` load = hijack); Node ≥22. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
 
 ## Claude Code setup
 

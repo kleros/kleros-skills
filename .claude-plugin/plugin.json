@@ -1,11 +1,11 @@
 {
   "name": "kleros-skills",
-  "version": "2.5.1",
-  "description": "Skills for interacting with Kleros — V2 dispute creation, IPFS uploads via x402, and Curate registries.",
+  "version": "2.6.0",
+  "description": "Skills for interacting with Kleros — V2 dispute creation, V1 dispute creation and juror staking/voting on Gnosis, IPFS uploads via x402, and Curate registries.",
   "author": { "name": "Kleros", "url": "https://kleros.io" },
   "homepage": "https://kleros.io",
   "repository": "https://github.com/kleros/kleros-skills",
   "license": "MIT",
-  "keywords": ["kleros", "ipfs", "x402", "curate", "tcr", "dispute-resolution", "arbitration", "dispute", "evidence", "arbitrum", "kleros-v2"],
-  "skills": ["./kleros-ipfs-upload", "./kleros-curate", "./kleros-create-dispute"]
+  "keywords": ["kleros", "ipfs", "x402", "curate", "tcr", "dispute-resolution", "arbitration", "dispute", "evidence", "arbitrum", "kleros-v2", "kleros-v1", "gnosis", "juror", "pnk"],
+  "skills": ["./kleros-ipfs-upload", "./kleros-curate", "./kleros-create-dispute", "./kleros-v1-create-dispute", "./kleros-v1-juror"]
 }

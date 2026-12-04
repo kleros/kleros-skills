@@ -1,0 +1,13 @@
+{
+  "title": "Logo delivery dispute",
+  "description": "A client paid a designer up front for a logo. The client says no logo was delivered by the agreed date; the designer says a draft was sent.",
+  "question": "Did the designer deliver the logo described in the policy by the agreed date?",
+  "rulingOptions": {
+    "type": "single-select",
+    "titles": ["Yes, delivered", "No, not delivered"],
+    "descriptions": ["Select if every delivery condition in the policy was met.", "Select if at least one delivery condition in the policy was not met."]
+  },
+  "category": "Freelance",
+  "fileURI": "/ipfs/QmWqmoEXcmKHgeKX3NUk9mMRssZymUj9sYQSQ3vvxTiyDA",
+  "aliases": { "0x00000000000000000000000000000000000000aa": "Client", "0x00000000000000000000000000000000000000bb": "Designer" }
+}
