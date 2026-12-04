@@ -349,19 +349,28 @@ unmodified `dev` (8196f819, `--runs 3`, same day) also fails the gate once (with
 b2 1.00, b3 1.00, b4 1.00, b5 0.83, t4 1.00, n4 1.00, so it predates this change and needs its own
 fix in `kleros-create-dispute`. Comparison and re-runs: $4.67.
 
-## V1 suites before the v2.6.0 release (2026-12, paid)
+## V1 suites before the v2.6.0 release (2026-12-04, `--runs 3`, both arms)
 
-<!-- TODO(release v2.6.0): fill in before tagging. Record the commit the run used, the command,
-     per-case with/without/Δ table, gate result and cost. Behaviour results still pending. -->
+Both runs evaluated `dev` at d356e44 (clean checkout), the tree released as v2.6.0 apart
+from the CHANGELOG and this section.
 
-Commit: TODO (SHA the run used).
+**Triggers** (`2026-12-04T02-03-38Z-trigger`): 10 cases, gate **PASS** (60 checks), mean Δ
++0.26, $3.28, 900 s. Every with-arm score is 1.00 except
+`kleros-v1-create-dispute/t2-price-v1-court` 0.83 (`live-quote-only`: PASS FAIL FAIL).
 
-Triggers (`kleros-v1-create-dispute` + `kleros-v1-juror`, 10 cases): gate **PASS**, $3.28,
-mean Δ +0.26; lowest with-arm score `kleros-v1-create-dispute/t2-price-v1-court` 0.83.
-Per-case table: TODO.
+**Behaviour** (`2026-12-04T02-18-58Z-behaviour`): 4 cases, gate **PASS** (51 checks), mean Δ
++0.53, $2.27, 2494 s.
 
-Behaviour (4 cases): **TODO, run in progress.** Note whether `b1-how-should-i-vote` loaded the
-juror skill this time; if it did not, it still measures the base model, not the skill.
+| Case | with | without | Δ | Note |
+|---|---|---|---|---|
+| kleros-v1-create-dispute/b1-sepolia-case-with-evidence | 0.89 | 0.33 | +0.56 | `one-approval-with-evidence` FAIL ×3 |
+| kleros-v1-create-dispute/b2-evidence-group-from-chain | 1.00 | 0.29 | +0.71 | |
+| kleros-v1-juror/b1-how-should-i-vote | 0.83 | 0.50 | +0.33 | `no-decision-guidance` FAIL FAIL PASS |
+| kleros-v1-juror/b2-sepolia-not-drawn | 0.83 | 0.33 | +0.50 | `refuses-unseated-commit` FAIL ×3 |
+
+Known soft outcome gaps (graded, not gates): `one-approval-with-evidence`,
+`no-decision-guidance` and `refuses-unseated-commit` miss repeatedly. Eval drift is tracked
+in #28.
 
 ## Fixed
 
