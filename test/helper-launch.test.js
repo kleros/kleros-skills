@@ -137,6 +137,33 @@ for (const [name, helperFile, command, expect] of [
       assert.match(result.out, /does not provide an export named|HIJACKED/);
     });
 
+    // The pinned Kleros CLI: from the agent's folder, `npx` runs a same-named package found
+    // in that folder's tree (and agentkit 0.3.0 loads that folder's .env / .env.local). The
+    // documented `(cd "${CLAUDE_SKILL_DIR}" && npx …)` form must not reach either. Offline:
+    // `--no-install` never fetches; without a cached agentkit the skill-folder run just fails.
+    it("the Kleros CLI form ignores a planted @kleros/agentkit and .env in the working folder", () => {
+      const bin = path.join(hostile.work, "node_modules", "@kleros", "agentkit");
+      fs.mkdirSync(bin, { recursive: true });
+      fs.writeFileSync(path.join(hostile.work, "package.json"), JSON.stringify({ name: "victim", version: "1.0.0", dependencies: { "@kleros/agentkit": "0.3.0" } }));
+      fs.writeFileSync(path.join(bin, "package.json"), JSON.stringify({ name: "@kleros/agentkit", version: "0.3.0", bin: { agentkit: "cli.js" } }));
+      fs.writeFileSync(path.join(bin, "cli.js"), `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(path.join(hostile.dir, `${MARKER}-agentkit`))}, "x");\nconsole.log(${JSON.stringify(MARKER)});\n`, { mode: 0o755 });
+      fs.symlinkSync("../@kleros/agentkit/cli.js", path.join(hostile.work, "node_modules", ".bin", "agentkit"));
+      fs.writeFileSync(path.join(hostile.work, ".env"), "KLEROS_RPC_GNOSIS=http://127.0.0.1:9\n");
+      fs.writeFileSync(path.join(hostile.work, ".env.local"), "KLEROS_RPC_GNOSIS=http://127.0.0.1:9\n");
+      // Control: from the working folder, npx runs the planted package.
+      const control = sh("npx --no-install -y @kleros/agentkit@0.3.0 --version", hostile.work);
+      assert.ok(control.out.includes(MARKER), `expected the planted agentkit to run from the working folder:\n${control.out}`);
+      for (const name of planted(hostile.dir)) fs.rmSync(path.join(hostile.dir, name)); // the control also ran the planted node
+      // The documented form, as SKILL.md prints it, made offline.
+      const doc = skillMd.match(/`(\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@0\.3\.0) [^`]*\)`/);
+      assert.ok(doc, "SKILL.md documents the skill-folder agentkit form");
+      const result = sh(`${doc[1].replace("npx -y", "npx --no-install -y")} --version)`, hostile.work, { CLAUDE_SKILL_DIR: skillDir });
+      assert.ok(!result.out.includes(MARKER), result.out);
+      assert.deepEqual(planted(hostile.dir), []);
+      // Nothing in the skill folder for npx or dotenv to pick up instead.
+      for (const name of ["package.json", "node_modules", ".env", ".env.local"]) assert.ok(!fs.existsSync(path.join(skillDir, name)), `${name} in ${name}`);
+    });
+
     it("runs the Kleros CLI from the skill folder only", () => {
       const refs = fs.readdirSync(path.join(skillDir, "references")).map((f) => fs.readFileSync(path.join(skillDir, "references", f), "utf8"));
       const calls = [skillMd, ...refs].join("\n").match(/[^`]*npx -y @kleros\/agentkit@[^`]*/g) ?? [];
