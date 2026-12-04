@@ -814,7 +814,7 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       metaEvidenceURI: "/ipfs/QmWZA2wEjCpqV9Cumdt8GEboDhbqEY6E6vdjsYfxDBjuc9/metaEvidence.json",
       arbitrable: GNOSIS.proxy, viaAllowlistedProxy: true, court: "13", jurors: "2", currentCourt: "13", seatsRound0: "2",
       numberOfRulingOptions: "2", period: "execution", round: 0,
-      evidencePeriodOpen: false, deadlineAvailable: true, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: "5000",
+      evidencePeriodOpen: false, deadlineAvailable: true, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null, deadlineAsOfBlock: "5000",
       deadlineDetail: "Dispute 454: the evidence deadline has passed — the case is in the \"execution\" period since 2026-11-18T11:06:30.000Z (as of block 5000 (2026-11-18T11:06:40.000Z)).",
       readBack: `(cd '${scriptsDir}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
     }]);
@@ -885,9 +885,14 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
     assert.equal(output.evidencePeriodOpen, false);
     assert.equal(output.evidenceDeadline, null);
-    assert.equal(output.secondsLeft, 0);
+    assert.equal(output.secondsLeft, null);
     assert.match(output.checks.at(-1).detail, /the evidence deadline has passed — the case is in the "commit" period/);
     assert.ok(output.warnings.some((warning) => /is in the "commit" period, not "evidence"/.test(warning)), "the existing warning stays");
+    assert.doesNotMatch(output.checks.at(-1).detail, /funded appeal/, "only the appeal period mentions a new round");
+    chain.state.disputes[458].period = 3;
+    output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
+    assert.equal(output.secondsLeft, null);
+    assert.match(output.checks.at(-1).detail, /the case is in the "appeal" period .*A funded appeal opens a new round, whose evidence period can close as soon as its jurors are drawn\./);
   });
 
   it("evidence deadline: an appeal round (votesLengths.length > 1) has no minimum evidence period → no deadline, a warning, round 0 unchanged", async () => {

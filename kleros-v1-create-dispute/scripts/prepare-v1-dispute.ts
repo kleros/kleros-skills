@@ -1263,8 +1263,8 @@ export function computeEvidenceDeadline(input: { disputeId: bigint; period: stri
   const base = { period, round, deadlineAvailable: true, deadlineAsOfBlock: blockNumber.toString() };
   if (period !== "evidence") {
     return {
-      ...base, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0,
-      deadlineDetail: `Dispute ${disputeId}: the evidence deadline has passed — the case is in the "${period}" period since ${iso(lastPeriodChange)} (as of ${asOf}).`,
+      ...base, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null,
+      deadlineDetail: `Dispute ${disputeId}: the evidence deadline has passed — the case is in the "${period}" period since ${iso(lastPeriodChange)} (as of ${asOf}).${period === "appeal" ? " A funded appeal opens a new round, whose evidence period can close as soon as its jurors are drawn." : ""}`,
     };
   }
   if (round > 0) {

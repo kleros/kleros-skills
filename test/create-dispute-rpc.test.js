@@ -917,12 +917,17 @@ describe("kleros-create-dispute on-chain behaviour (stubbed RPC + gateway)", { s
     assert.equal(output.evidencePeriodOpen, false);
     assert.equal(output.evidenceDeadline, null, "lastPeriodChange now dates the vote period: no deadline is derived from it");
     assert.equal(output.evidenceDeadlineUnix, null);
-    assert.equal(output.secondsLeft, 0);
+    assert.equal(output.secondsLeft, null);
     assert.match(output.checks.at(-1).detail, /the evidence deadline has passed — the case is in the "vote" period/);
     assert.ok(output.warnings.some((warning) => /is in the "vote" period, not "evidence"/.test(warning)), "the existing warning stays");
     const receiptOut = expectJson(await cli(["receipt", "--tx", hash, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides))]), 0);
     assert.equal(receiptOut.disputes[0].evidencePeriodOpen, false);
     assert.match(receiptOut.note, /the evidence deadline has passed/);
+    assert.doesNotMatch(receiptOut.note, /funded appeal/, "only the appeal period mentions a new round");
+    overrides.disputes["57"] = { arbitrated: SEPOLIA.resolver, period: 3, lastPeriodChange: 1_760_000_000n };
+    output = expectJson(await cli(["evidence", "--evidence", evidenceFile, "--rpc-url", rpcFor(klerosChain(SEPOLIA, overrides)), "--dispute", "57"]), 0);
+    assert.equal(output.secondsLeft, null);
+    assert.match(output.checks.at(-1).detail, /the case is in the "appeal" period .*A funded appeal opens a new round, whose evidence period can close as soon as its jurors are drawn\./);
   });
 
   it("evidence deadline: an appeal round (getNumberOfRounds > 1) has no minimum evidence period → no deadline, a warning, round 0 unchanged", async () => {
