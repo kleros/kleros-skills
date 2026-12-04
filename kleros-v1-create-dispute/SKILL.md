@@ -113,7 +113,10 @@ then. Send it the moment `receipt` returns. Do not hard-code a duration or estim
 `receipt` (per dispute) and `evidence` print `evidenceDeadline` (UTC), `secondsLeft`
 (from the latest block) and a one-line `deadlineDetail`; track that. It is the earliest
 close (the period ends when someone calls `passPeriod` after it), and the helper warns
-once the case has left the evidence period. V1 evidence is a URI, so its uploads
+once the case has left the evidence period. In an appeal round (`round` ≥ 1) the
+evidence period has no minimum and can close as soon as jurors are drawn, so
+`evidenceDeadline` is null: send at once. `deadlineAvailable: false` means the read
+failed, not that time is left: send at once too. V1 evidence is a URI, so its uploads
 happen before step 5 and only `evidence` → send remains after creation. Before step 7,
 make sure the wallet keeps enough xDAI or ETH for the `submitEvidence` gas after paying
 the fee.

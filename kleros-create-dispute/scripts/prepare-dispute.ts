@@ -124,6 +124,9 @@ const coreAbi = parseAbi([
   // Court.timesPerPeriod is an array, so the public courts() getter omits it.
   // Verified with eth_call on both deployed cores (selector 0x3cfd1184, 2026-12-01).
   "function getTimesPerPeriod(uint96 _courtID) view returns (uint256[4] timesPerPeriod)",
+  // rounds.length; > 1 means an appeal round, whose evidence period has no minimum.
+  // Verified with eth_call on both deployed cores (selector 0xfc6f8f16, 2026-12-04).
+  "function getNumberOfRounds(uint256 _disputeID) view returns (uint256)",
   "event DisputeCreation(uint256 indexed _disputeID, address indexed _arbitrable)",
 ]);
 // The deployed EvidenceModule keys evidence by `_externalDisputeID`, the
@@ -603,42 +606,67 @@ async function checkEvidenceModule(rpc: PublicClient, network: Network): Promise
 }
 
 export type EvidenceDeadline = {
-  period: string;
-  evidencePeriodOpen: boolean;
+  period: string | null;
+  /// Current round, 0-based (0 = the original round, ≥1 = an appeal round); null if unread.
+  round: number | null;
+  evidencePeriodOpen: boolean | null;
+  /// false when the reads failed: no deadline is reported rather than a guessed one.
+  deadlineAvailable: boolean;
   evidenceDeadline: string | null;
   evidenceDeadlineUnix: number | null;
-  secondsLeft: number;
-  deadlineAsOfBlock: string;
+  secondsLeft: number | null;
+  deadlineAsOfBlock: string | null;
   deadlineDetail: string;
 };
 
 /// The evidence period's earliest close: lastPeriodChange + timesPerPeriod[0].
 /// KlerosCore lets anyone call passPeriod from that moment on (once every juror
-/// is drawn), so it is the deadline to beat, not a guaranteed cutoff. Outside
-/// the evidence period lastPeriodChange dates a later period, so no deadline is
-/// derived from it: it has passed. `now` is the latest block's timestamp.
-export function computeEvidenceDeadline(input: { disputeId: bigint; period: string; lastPeriodChange: bigint; evidenceSeconds: bigint; now: bigint; blockNumber: bigint }): EvidenceDeadline {
-  const { disputeId, period, lastPeriodChange, evidenceSeconds, now, blockNumber } = input;
+/// is drawn), so it is the deadline to beat, not a guaranteed cutoff. That
+/// minimum applies to round 0 only: in an appeal round passPeriod skips the
+/// time check (`currentRound != 0 || elapsed >= timesPerPeriod`), so the
+/// period can close as soon as the jurors are drawn and no deadline exists.
+/// Outside the evidence period lastPeriodChange dates a later period, so no
+/// deadline is derived from it: it has passed. `rounds` is getNumberOfRounds;
+/// `now` is the latest block's timestamp.
+export function computeEvidenceDeadline(input: { disputeId: bigint; period: string; lastPeriodChange: bigint; evidenceSeconds: bigint; rounds: bigint; now: bigint; blockNumber: bigint }): EvidenceDeadline {
+  const { disputeId, period, lastPeriodChange, evidenceSeconds, rounds, now, blockNumber } = input;
   const iso = (unix: bigint) => new Date(Number(unix) * 1000).toISOString();
   const asOf = `block ${blockNumber} (${iso(now)})`;
+  const round = rounds > 0n ? Number(rounds - 1n) : 0;
+  const base = { period, round, deadlineAvailable: true, deadlineAsOfBlock: blockNumber.toString() };
   if (period !== "evidence") {
     return {
-      period, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: blockNumber.toString(),
+      ...base, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0,
       deadlineDetail: `Dispute ${disputeId}: the evidence deadline has passed — the case is in the "${period}" period since ${iso(lastPeriodChange)} (as of ${asOf}).`,
+    };
+  }
+  if (round > 0) {
+    return {
+      ...base, evidencePeriodOpen: true, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null,
+      deadlineDetail: `Dispute ${disputeId}: appeal round ${round} is in its evidence period since ${iso(lastPeriodChange)} (as of ${asOf}), and an appeal round's evidence period has no minimum length — anyone can close it with passPeriod as soon as the jurors are drawn. There is no deadline to count on: send evidence now.`,
     };
   }
   const deadline = lastPeriodChange + evidenceSeconds;
   const secondsLeft = Number(deadline - now);
   return {
-    period, evidencePeriodOpen: true, evidenceDeadline: iso(deadline), evidenceDeadlineUnix: Number(deadline), secondsLeft, deadlineAsOfBlock: blockNumber.toString(),
+    ...base, evidencePeriodOpen: true, evidenceDeadline: iso(deadline), evidenceDeadlineUnix: Number(deadline), secondsLeft,
     deadlineDetail: secondsLeft > 0
       ? `Dispute ${disputeId}: evidence period closes at the earliest ${iso(deadline)}, ${secondsLeft} s after ${asOf}. It ends when someone calls passPeriod after that (once jurors are drawn); evidence sent before ${iso(deadline)} is in time, anything later is not guaranteed to be.`
       : `Dispute ${disputeId}: the evidence period's earliest close ${iso(deadline)} passed ${-secondsLeft} s before ${asOf}; it is still open only until someone calls passPeriod, which can happen at any moment. Send evidence now.`,
   };
 }
 
-/// Read what computeEvidenceDeadline needs at the latest block. Any failure is a
-/// network error: a deadline is never guessed.
+/// The warning a deadline adds to `warnings`, if any: an appeal round's evidence
+/// period without a minimum, or a deadline that could not be read.
+export function evidenceDeadlineWarning(deadline: EvidenceDeadline): string | null {
+  if (!deadline.deadlineAvailable) return deadline.deadlineDetail;
+  if (deadline.evidencePeriodOpen && deadline.evidenceDeadline === null) return deadline.deadlineDetail;
+  return null;
+}
+
+/// Read what computeEvidenceDeadline needs at the latest block. A failure never
+/// fails the command and never yields a guessed value: it degrades to
+/// "deadline unavailable" (deadlineAvailable: false, every deadline field null).
 async function readEvidenceDeadline(rpc: PublicClient, network: Network, disputeId: bigint, known?: { courtID: bigint; period: number; lastPeriodChange: bigint }): Promise<EvidenceDeadline> {
   const what = `reading the evidence deadline of dispute ${disputeId} on ${network.label}`;
   try {
@@ -650,15 +678,25 @@ async function readEvidenceDeadline(rpc: PublicClient, network: Network, dispute
       }) as readonly [bigint, Address, number, boolean, bigint];
       state = { courtID, period, lastPeriodChange };
     }
-    const times = await rpc.readContract({
-      address: getAddress(network.core), abi: coreAbi, functionName: "getTimesPerPeriod", args: [state.courtID], blockNumber: block.number,
-    }) as readonly bigint[];
+    const [times, rounds] = await Promise.all([
+      rpc.readContract({
+        address: getAddress(network.core), abi: coreAbi, functionName: "getTimesPerPeriod", args: [state.courtID], blockNumber: block.number,
+      }) as Promise<readonly bigint[]>,
+      rpc.readContract({
+        address: getAddress(network.core), abi: coreAbi, functionName: "getNumberOfRounds", args: [disputeId], blockNumber: block.number,
+      }) as Promise<bigint>,
+    ]);
     return computeEvidenceDeadline({
       disputeId, period: PERIODS[state.period] ?? String(state.period), lastPeriodChange: state.lastPeriodChange,
-      evidenceSeconds: times[0], now: block.timestamp, blockNumber: block.number,
+      evidenceSeconds: times[0], rounds, now: block.timestamp, blockNumber: block.number,
     });
   } catch (error) {
-    throw new CliError(`${what} failed (${shortError(error)}); no deadline is reported rather than a guessed one. Retry with a working RPC.`, "network", { cause: error });
+    const period = known ? PERIODS[known.period] ?? String(known.period) : null;
+    return {
+      period, round: null, evidencePeriodOpen: period === null ? null : period === "evidence", deadlineAvailable: false,
+      evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null, deadlineAsOfBlock: null,
+      deadlineDetail: `Dispute ${disputeId}: evidence deadline unavailable — ${what} failed (${shortError(error)}). No deadline is reported rather than a guessed one: treat the evidence period as able to close at any moment and send evidence now; rerun with a working RPC to read the deadline.`,
+    };
   }
 }
 
@@ -1239,7 +1277,9 @@ async function prepareEvidence(
   });
 
   const deadline = await readEvidenceDeadline(rpc, network, disputeId, { courtID, period, lastPeriodChange });
-  checks.push({ name: "evidence-deadline", status: deadline.evidencePeriodOpen && deadline.secondsLeft > 0 ? "ok" : "warn", detail: deadline.deadlineDetail });
+  checks.push({ name: "evidence-deadline", status: deadline.evidencePeriodOpen && deadline.secondsLeft !== null && deadline.secondsLeft > 0 ? "ok" : "warn", detail: deadline.deadlineDetail });
+  const deadlineWarning = evidenceDeadlineWarning(deadline);
+  if (deadlineWarning) warnings.push(deadlineWarning);
   if (periodName !== "evidence") {
     warnings.push(`Dispute ${disputeId} is in the "${periodName}" period, not "evidence". The submission is still recorded on chain, but jurors may already have voted.`);
   }
@@ -1259,7 +1299,9 @@ async function prepareEvidence(
     evidenceGroupId: evidenceGroupId.toString(),
     caseUrl: caseUrl(network, disputeId),
     period: periodName,
+    round: deadline.round,
     evidencePeriodOpen: deadline.evidencePeriodOpen,
+    deadlineAvailable: deadline.deadlineAvailable,
     evidenceDeadline: deadline.evidenceDeadline,
     evidenceDeadlineUnix: deadline.evidenceDeadlineUnix,
     secondsLeft: deadline.secondsLeft,
@@ -1359,15 +1401,21 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
   }
 
   // Each created case's evidence deadline, read live: the agent tracks it from here.
+  // A failed read degrades to "deadline unavailable" for that case: the receipt
+  // (and the dispute ID it proves) is still reported.
   const deadlines: string[] = [];
+  const deadlineWarnings: string[] = [];
   for (const one of disputes) {
-    const { deadlineDetail, ...fields } = await readEvidenceDeadline(rpc, network, BigInt(one.disputeId));
+    const deadline = await readEvidenceDeadline(rpc, network, BigInt(one.disputeId));
+    const { deadlineDetail, ...fields } = deadline;
     Object.assign(one, fields, { deadlineDetail });
     deadlines.push(deadlineDetail);
+    const warning = evidenceDeadlineWarning(deadline);
+    if (warning) deadlineWarnings.push(warning);
   }
 
   const blocking: string[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...deadlineWarnings];
   if (transactionReceipt.status !== "success") {
     blocking.push(`Transaction ${hash} REVERTED: nothing was created or submitted. Do not report success.`);
   }

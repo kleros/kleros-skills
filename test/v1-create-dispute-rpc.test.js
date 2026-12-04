@@ -122,6 +122,7 @@ function v1Chain(net, overrides = {}) {
     timestamp: 1_795_000_000n,
     blockRead: null, // an RpcError or HttpStatus makes eth_getBlockByNumber fail
     subcourtRead: null, // an RpcError, HttpStatus or REVERT() makes getSubcourt fail
+    roundsRead: null, // an RpcError, HttpStatus or REVERT() makes getDispute (the round count) fail
     baseFee: 100_000_000n,
     priorityFee: 1_000_000n,
     balance: parseEther("10"),
@@ -196,7 +197,9 @@ function v1Chain(net, overrides = {}) {
         case "getDispute": {
           const d = state.disputes[String(first)];
           if (!d) throw outOfRange();
-          return reply([[d.seats ?? 3n], [], [], [], [], []]);
+          if (state.roundsRead) fail(state.roundsRead);
+          // votesLengths has one entry per round: [seats] in round 0; d.votesLengths for an appeal.
+          return reply([d.votesLengths ?? [d.seats ?? 3n], [], [], [], [], []]);
         }
         case "phase": fail(state.phase); return reply(state.phase);
         case "lastPhaseChange": return reply(state.lastPhaseChange);
@@ -810,8 +813,8 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       disputeId: "454", evidenceGroupId: "81", metaEvidenceId: "81",
       metaEvidenceURI: "/ipfs/QmWZA2wEjCpqV9Cumdt8GEboDhbqEY6E6vdjsYfxDBjuc9/metaEvidence.json",
       arbitrable: GNOSIS.proxy, viaAllowlistedProxy: true, court: "13", jurors: "2", currentCourt: "13", seatsRound0: "2",
-      numberOfRulingOptions: "2", period: "execution",
-      evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: "5000",
+      numberOfRulingOptions: "2", period: "execution", round: 0,
+      evidencePeriodOpen: false, deadlineAvailable: true, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: "5000",
       deadlineDetail: "Dispute 454: the evidence deadline has passed — the case is in the \"execution\" period since 2026-11-18T11:06:30.000Z (as of block 5000 (2026-11-18T11:06:40.000Z)).",
       readBack: `(cd '${scriptsDir}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
     }]);
@@ -887,15 +890,65 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     assert.ok(output.warnings.some((warning) => /is in the "commit" period, not "evidence"/.test(warning)), "the existing warning stays");
   });
 
-  it("evidence deadline: a failed read is exit 1 network, never a guessed deadline", async () => {
-    for (const failure of [{ subcourtRead: new RpcError(-32005, "rate limited") }, { subcourtRead: REVERT() }, { blockRead: new HttpStatus(503, "overloaded") }]) {
-      for (const args of [["evidence", "--evidence-uri", EVIDENCE_URI, "--dispute", "458"], ["receipt", "--tx", CREATION_458]]) {
-        const result = await cli([...args, "--rpc-url", rpcFor(sepolia458(failure))]);
-        const output = expectJson(result, 1);
-        assert.equal(output.kind, "network", JSON.stringify(failure));
-        assert.match(output.error, /reading the evidence deadline of dispute 458 on Ethereum Sepolia failed .*no deadline is reported rather than a guessed one/);
-        assert.ok(!result.stdout.includes("evidenceDeadline"));
-      }
+  it("evidence deadline: an appeal round (votesLengths.length > 1) has no minimum evidence period → no deadline, a warning, round 0 unchanged", async () => {
+    const chain = sepolia458({ timestamp: 1_795_000_010n });
+    chain.state.disputes[458].lastPeriodChange = 1_795_000_000n;
+    chain.state.disputes[458].votesLengths = [3n, 7n];
+    let output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
+    assert.equal(output.round, 1);
+    assert.equal(output.evidencePeriodOpen, true);
+    assert.equal(output.deadlineAvailable, true);
+    assert.equal(output.evidenceDeadline, null, "lastPeriodChange + timesPerPeriod[0] would overstate the time left");
+    assert.equal(output.evidenceDeadlineUnix, null);
+    assert.equal(output.secondsLeft, null);
+    assert.equal(output.checks.at(-1).name, "evidence-deadline");
+    assert.equal(output.checks.at(-1).status, "warn");
+    assert.match(output.checks.at(-1).detail, /appeal round 1 .*no minimum length.*as soon as the jurors are drawn.*send evidence now/);
+    assert.ok(output.warnings.some((warning) => /appeal round 1 .*no minimum length/.test(warning)), "a warning, not only a check");
+    assert.match(output.nextStep, /^Dispute 458: appeal round 1/);
+    const rounds = klCalls(chain, SEPOLIA).filter((read) => read.functionName === "getDispute");
+    assert.ok(rounds.some((read) => read.args[0] === 458n), "the round count of this dispute");
+    output = expectJson(await cli(["receipt", "--tx", CREATION_458, "--rpc-url", rpcFor(chain)]), 0);
+    assert.equal(output.disputes[0].round, 1);
+    assert.equal(output.disputes[0].evidenceDeadline, null);
+    assert.equal(output.disputes[0].secondsLeft, null);
+    assert.ok(output.warnings.some((warning) => /appeal round 1 .*no minimum length/.test(warning)));
+    assert.match(output.note, /appeal round 1/);
+    // Round 0 (one votesLengths entry) keeps the computed deadline.
+    chain.state.disputes[458].votesLengths = [3n];
+    output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(chain), "--dispute", "458"]), 0);
+    assert.equal(output.round, 0);
+    assert.equal(output.evidenceDeadlineUnix, 1_795_000_030);
+    assert.equal(output.secondsLeft, 20);
+    assert.ok(!output.warnings.some((warning) => /appeal round/.test(warning)));
+  });
+
+  it("evidence deadline: a failed read degrades to \"deadline unavailable\" — receipt keeps the dispute ID, evidence still prepares, nothing is guessed", async () => {
+    const unavailable = (output, what) => {
+      assert.equal(output.deadlineAvailable, false, what);
+      for (const field of ["round", "evidenceDeadline", "evidenceDeadlineUnix", "secondsLeft", "deadlineAsOfBlock"]) assert.equal(output[field], null, `${field} ${what}`);
+    };
+    const failures = [{ subcourtRead: new RpcError(-32005, "rate limited") }, { subcourtRead: REVERT() }, { blockRead: new HttpStatus(503, "overloaded") }, { roundsRead: REVERT() }, { roundsRead: new RpcError(-32005, "rate limited") }];
+    for (const failure of failures) {
+      const what = JSON.stringify(Object.keys(failure));
+      const evidenceOut = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--dispute", "458", "--rpc-url", rpcFor(sepolia458(failure))]), 0);
+      unavailable(evidenceOut, what);
+      assert.equal(evidenceOut.period, "evidence", "the period read before the deadline is kept");
+      assert.equal(evidenceOut.evidencePeriodOpen, true);
+      assert.match(evidenceOut.transaction.data, /^0x/, "the evidence transaction is still prepared");
+      assert.equal(evidenceOut.checks.at(-1).status, "warn");
+      assert.match(evidenceOut.checks.at(-1).detail, /^Dispute 458: evidence deadline unavailable — reading the evidence deadline of dispute 458 on Ethereum Sepolia failed .*No deadline is reported rather than a guessed one/);
+      assert.ok(evidenceOut.warnings.some((warning) => /evidence deadline unavailable/.test(warning)));
+      // receipt reads getDispute itself before the deadline, so a round-count failure fails that
+      // earlier read (pre-existing behaviour); the deadline-only failures must not fail receipt.
+      if (failure.roundsRead) continue;
+      const receiptOut = expectJson(await cli(["receipt", "--tx", CREATION_458, "--rpc-url", rpcFor(sepolia458(failure))]), 0);
+      assert.equal(receiptOut.disputes[0].disputeId, "458", `the dispute ID survives ${what}`);
+      assert.equal(receiptOut.disputes[0].evidenceGroupId, "80");
+      unavailable(receiptOut.disputes[0], what);
+      assert.equal(receiptOut.disputes[0].period, "evidence", "the period receipt read itself is kept");
+      assert.match(receiptOut.note, /evidence deadline unavailable/);
+      assert.ok(receiptOut.warnings.some((warning) => /evidence deadline unavailable/.test(warning)));
     }
   });
 

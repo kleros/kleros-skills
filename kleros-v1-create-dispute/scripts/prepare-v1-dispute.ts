@@ -1232,43 +1232,70 @@ async function readKlDispute(rpc: PublicClient, network: Network, disputeId: big
 }
 
 export type EvidenceDeadline = {
-  period: string;
-  evidencePeriodOpen: boolean;
+  period: string | null;
+  /// Current round, 0-based (0 = the original round, ≥1 = an appeal round); null if unread.
+  round: number | null;
+  evidencePeriodOpen: boolean | null;
+  /// false when the reads failed: no deadline is reported rather than a guessed one.
+  deadlineAvailable: boolean;
   evidenceDeadline: string | null;
   evidenceDeadlineUnix: number | null;
-  secondsLeft: number;
-  deadlineAsOfBlock: string;
+  secondsLeft: number | null;
+  deadlineAsOfBlock: string | null;
   deadlineDetail: string;
 };
 
 /// The evidence period's earliest close: lastPeriodChange + timesPerPeriod[0].
 /// KlerosLiquid lets anyone call passPeriod from that moment on (once every juror
-/// is drawn), so it is the deadline to beat, not a guaranteed cutoff. Outside the
-/// evidence period lastPeriodChange dates a later period, so no deadline is
-/// derived from it: it has passed. `now` is the latest block's timestamp.
-export function computeEvidenceDeadline(input: { disputeId: bigint; period: string; lastPeriodChange: bigint; evidenceSeconds: bigint; now: bigint; blockNumber: bigint }): EvidenceDeadline {
-  const { disputeId, period, lastPeriodChange, evidenceSeconds, now, blockNumber } = input;
+/// is drawn), so it is the deadline to beat, not a guaranteed cutoff. That
+/// minimum applies to round 0 only: in an appeal round passPeriod skips the
+/// time check (`votes.length > 1 || elapsed >= timesPerPeriod`), so the
+/// period can close as soon as the jurors are drawn and no deadline exists.
+/// Outside the evidence period lastPeriodChange dates a later period, so no
+/// deadline is derived from it: it has passed. `rounds` is
+/// getDispute(id).votesLengths.length;
+/// `now` is the latest block's timestamp.
+export function computeEvidenceDeadline(input: { disputeId: bigint; period: string; lastPeriodChange: bigint; evidenceSeconds: bigint; rounds: bigint; now: bigint; blockNumber: bigint }): EvidenceDeadline {
+  const { disputeId, period, lastPeriodChange, evidenceSeconds, rounds, now, blockNumber } = input;
   const iso = (unix: bigint) => new Date(Number(unix) * 1000).toISOString();
   const asOf = `block ${blockNumber} (${iso(now)})`;
+  const round = rounds > 0n ? Number(rounds - 1n) : 0;
+  const base = { period, round, deadlineAvailable: true, deadlineAsOfBlock: blockNumber.toString() };
   if (period !== "evidence") {
     return {
-      period, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0, deadlineAsOfBlock: blockNumber.toString(),
+      ...base, evidencePeriodOpen: false, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: 0,
       deadlineDetail: `Dispute ${disputeId}: the evidence deadline has passed — the case is in the "${period}" period since ${iso(lastPeriodChange)} (as of ${asOf}).`,
+    };
+  }
+  if (round > 0) {
+    return {
+      ...base, evidencePeriodOpen: true, evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null,
+      deadlineDetail: `Dispute ${disputeId}: appeal round ${round} is in its evidence period since ${iso(lastPeriodChange)} (as of ${asOf}), and an appeal round's evidence period has no minimum length — anyone can close it with passPeriod as soon as the jurors are drawn. There is no deadline to count on: send evidence now.`,
     };
   }
   const deadline = lastPeriodChange + evidenceSeconds;
   const secondsLeft = Number(deadline - now);
   return {
-    period, evidencePeriodOpen: true, evidenceDeadline: iso(deadline), evidenceDeadlineUnix: Number(deadline), secondsLeft, deadlineAsOfBlock: blockNumber.toString(),
+    ...base, evidencePeriodOpen: true, evidenceDeadline: iso(deadline), evidenceDeadlineUnix: Number(deadline), secondsLeft,
     deadlineDetail: secondsLeft > 0
       ? `Dispute ${disputeId}: evidence period closes at the earliest ${iso(deadline)}, ${secondsLeft} s after ${asOf}. It ends when someone calls passPeriod after that (once jurors are drawn); evidence sent before ${iso(deadline)} is in time, anything later is not guaranteed to be.`
       : `Dispute ${disputeId}: the evidence period's earliest close ${iso(deadline)} passed ${-secondsLeft} s before ${asOf}; it is still open only until someone calls passPeriod, which can happen at any moment. Send evidence now.`,
   };
 }
 
+/// The warning a deadline adds to `warnings`, if any: an appeal round's evidence
+/// period without a minimum, or a deadline that could not be read.
+export function evidenceDeadlineWarning(deadline: EvidenceDeadline): string | null {
+  if (!deadline.deadlineAvailable) return deadline.deadlineDetail;
+  if (deadline.evidencePeriodOpen && deadline.evidenceDeadline === null) return deadline.deadlineDetail;
+  return null;
+}
+
 /// Read what computeEvidenceDeadline needs at the latest block: the dispute
-/// (unless already read) and its subcourt's timesPerPeriod via getSubcourt. Any
-/// failure is a network error: a deadline is never guessed.
+/// (unless already read), its subcourt's timesPerPeriod via getSubcourt and its
+/// round count via getDispute. A failure never fails the command and never
+/// yields a guessed value: it degrades to "deadline unavailable"
+/// (deadlineAvailable: false, every deadline field null).
 async function readEvidenceDeadline(rpc: PublicClient, network: Network, disputeId: bigint, known?: KlDispute): Promise<EvidenceDeadline> {
   const kl = getAddress(network.klerosLiquid);
   try {
@@ -1278,13 +1305,21 @@ async function readEvidenceDeadline(rpc: PublicClient, network: Network, dispute
       const row = await rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "disputes", args: [disputeId], blockNumber: block.number }) as readonly [bigint, Address, bigint, number, bigint, bigint, bigint, boolean];
       state = { subcourtID: row[0], period: row[3], lastPeriodChange: row[4] };
     }
-    const [, times] = await rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "getSubcourt", args: [state.subcourtID], blockNumber: block.number }) as readonly [readonly bigint[], readonly bigint[]];
+    const [[, times], [votesLengths]] = await Promise.all([
+      rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "getSubcourt", args: [state.subcourtID], blockNumber: block.number }) as Promise<readonly [readonly bigint[], readonly bigint[]]>,
+      rpc.readContract({ address: kl, abi: klerosLiquidAbi, functionName: "getDispute", args: [disputeId], blockNumber: block.number }) as Promise<readonly (readonly bigint[])[]>,
+    ]);
     return computeEvidenceDeadline({
       disputeId, period: PERIODS[state.period] ?? String(state.period), lastPeriodChange: state.lastPeriodChange,
-      evidenceSeconds: times[0], now: block.timestamp, blockNumber: block.number,
+      evidenceSeconds: times[0], rounds: BigInt(votesLengths.length), now: block.timestamp, blockNumber: block.number,
     });
   } catch (error) {
-    throw new CliError(`reading the evidence deadline of dispute ${disputeId} on ${network.label} failed (${shortError(error)}); no deadline is reported rather than a guessed one. Retry with a working RPC.`, "network", { cause: error });
+    const period = known ? PERIODS[known.period] ?? String(known.period) : null;
+    return {
+      period, round: null, evidencePeriodOpen: period === null ? null : period === "evidence", deadlineAvailable: false,
+      evidenceDeadline: null, evidenceDeadlineUnix: null, secondsLeft: null, deadlineAsOfBlock: null,
+      deadlineDetail: `Dispute ${disputeId}: evidence deadline unavailable — reading the evidence deadline of dispute ${disputeId} on ${network.label} failed (${shortError(error)}). No deadline is reported rather than a guessed one: treat the evidence period as able to close at any moment and send evidence now; rerun with a working RPC to read the deadline.`,
+    };
   }
 }
 
@@ -1368,7 +1403,9 @@ async function prepareEvidence(evidenceUri: string, target: { disputeId?: bigint
     detail: `Dispute ${disputeId} is keyed to local ID / evidence group ${localId}, read from ${derived.sources.join(" and ")}${localId === disputeId ? " — equal here by coincidence, never by rule" : ""}.`,
   });
   const deadline = await readEvidenceDeadline(rpc, network, disputeId, kl);
-  checks.push({ name: "evidence-deadline", status: deadline.evidencePeriodOpen && deadline.secondsLeft > 0 ? "ok" : "warn", detail: deadline.deadlineDetail });
+  checks.push({ name: "evidence-deadline", status: deadline.evidencePeriodOpen && deadline.secondsLeft !== null && deadline.secondsLeft > 0 ? "ok" : "warn", detail: deadline.deadlineDetail });
+  const deadlineWarning = evidenceDeadlineWarning(deadline);
+  if (deadlineWarning) warnings.push(deadlineWarning);
   if (period !== "evidence") warnings.push(`Dispute ${disputeId} is in the "${period}" period, not "evidence". The submission is still recorded on chain, but jurors may already have voted.`);
   warnings.push(...testNetworkWarnings(network));
   const data = encodeFunctionData({ abi: proxyAbi, functionName: "submitEvidence", args: [localId, evidenceUri] });
@@ -1383,7 +1420,9 @@ async function prepareEvidence(evidenceUri: string, target: { disputeId?: bigint
     disputeId: disputeId.toString(),
     evidenceGroupId: localId.toString(),
     period,
+    round: deadline.round,
     evidencePeriodOpen: deadline.evidencePeriodOpen,
+    deadlineAvailable: deadline.deadlineAvailable,
     evidenceDeadline: deadline.evidenceDeadline,
     evidenceDeadlineUnix: deadline.evidenceDeadlineUnix,
     secondsLeft: deadline.secondsLeft,
@@ -1484,8 +1523,12 @@ async function receipt(hash: Hex, rpcUrl: string, requested?: string, expectDisp
       throw readFailure(error, `reading dispute ${creation.disputeId} reverted on ${network.label}`, `reading dispute ${creation.disputeId} on ${network.label}`);
     }
     const [proxyDispute, options, klDispute, [votesLengths]] = reads;
-    const { deadlineDetail, ...deadline } = await readEvidenceDeadline(rpc, network, creation.disputeId, klDispute);
+    // A failed read degrades to "deadline unavailable": the receipt still proves the dispute ID.
+    const read = await readEvidenceDeadline(rpc, network, creation.disputeId, klDispute);
+    const { deadlineDetail, ...deadline } = read;
     deadlines.push(deadlineDetail);
+    const deadlineWarning = evidenceDeadlineWarning(read);
+    if (deadlineWarning) warnings.push(deadlineWarning);
     const requested = decodeExtraData(proxyDispute.arbitratorExtraData);
     const seats = votesLengths[0] ?? 0n;
     if (klDispute.subcourtID !== requested.court) {

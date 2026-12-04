@@ -65,7 +65,10 @@ the whole period. Do not hard-code a duration or estimate one: `receipt` (per di
 and `evidence` print `evidenceDeadline` (UTC), `secondsLeft` (from the latest block)
 and a one-line `deadlineDetail`; track that. It is the earliest close — the period
 ends when someone calls `passPeriod` after it — and the helper warns once the case
-has left the `evidence` period.
+has left the `evidence` period. In an appeal round (`round` ≥ 1) the evidence period
+has no minimum and can close as soon as jurors are drawn, so `evidenceDeadline` is
+null: send at once. `deadlineAvailable: false` means the read failed, not that time
+is left: send at once too.
 
 **Check the evidence path before step 6.** Anything that can fail after creation
 eats into that window, so surface it first:
