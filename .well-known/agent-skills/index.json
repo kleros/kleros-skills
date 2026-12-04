@@ -27,28 +27,28 @@
       "type": "skill-md",
       "description": "Create a standalone Kleros V2 dispute on Arbitrum One or Arbitrum Sepolia, then prepare evidence for it — policy upload, validation, deployment preflight, live fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-create-dispute/SKILL.md",
-      "digest": "sha256:8bbdf82c2ed0c76a60d2634faa6f537407a144d0a51518fe90a7d50dd53f3a25"
+      "digest": "sha256:fc44ac7b53a776afbf27a4eb0b159b5f3c419c12f17dadcbeec2def86353b915"
     },
     {
       "name": "kleros-v1-create-dispute",
       "type": "skill-md",
       "description": "Create a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepare evidence for it — MetaEvidence validation, deployment checks incl. the pinned xKlerosLiquid implementation, exact fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md",
-      "digest": "sha256:21bf33ab982859f7bc60474879ae40397a4adfc963fcae4875c41d786169a9e9"
+      "digest": "sha256:8dfe62dd0ddee33d44cd0c53b9577c0b8e7f5831705285e8f5117b018995a2d2"
     },
     {
       "name": "kleros-v1-juror",
       "type": "skill-md",
       "description": "Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Ethereum Sepolia (test) — deployment checks, stake token (xPNK to stPNK wrap, Sepolia faucet), stake with parent-court and phase-trap checks, drawn seats and deadlines, commit-reveal or open vote, an optional off-chain vote justification, receipts; interaction only, never how to decide a case; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-v1-juror/SKILL.md",
-      "digest": "sha256:6235c9154f4ba2fddf9443e1d38ea613bf057224c891a0afb511fe9b5bd68d04"
+      "digest": "sha256:915c6a54408b6a0f2efdd1fb7e3c8ebf512ac69ba321020ce8f699e96edfea04"
     },
     {
       "name": "openclaw-skill",
       "type": "skill-md",
       "description": "OpenClaw integration for Kleros skills — install and manage skills via the clawhub CLI",
       "url": "https://skills.kleros.io/openclaw-skill/SKILL.md",
-      "digest": "sha256:4b788ee7df3ec1d372d9cd0910c9963ac4a9d004cba570e57f5af1c0d4513784"
+      "digest": "sha256:e8b8a9af830416456466b6c622db883154830e3008edf657f407732a950bfd97"
     },
     {
       "name": "kleros-feedback",

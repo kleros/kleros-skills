@@ -10,12 +10,10 @@ off-chain justification), and read what happened to your tokens. The bundled hel
 checks the deployment on chain, reads every vote ID, encoding and deadline from the
 chain, and prepares and simulates transactions; it **never signs, sends or posts**.
 
-Plain reads on Gnosis go through the Kleros CLI, always in this pinned form and run
-from this skill's `scripts/` folder, which has its own `package.json`: from anywhere
-else, `npx` can pick up a same-named package from an enclosing project (the working
-folder or any parent of the skill), and the CLI reads `.env` / `.env.local` from the
-folder it runs in (`scripts/` ships none). It does not cover Ethereum Sepolia; there,
-read the arbitrable's ERC-1497 `MetaEvidence` and `Evidence` events directly.
+Plain reads on Gnosis go through the Kleros CLI, always in this pinned form, run from
+`scripts/` (own `package.json`, no `.env`): elsewhere `npx` can run a same-named package
+from an enclosing project and the CLI loads that folder's `.env` / `.env.local`. On
+Ethereum Sepolia, read the arbitrable's ERC-1497 `MetaEvidence` and `Evidence` events.
 
 - courts: `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
 - a court's minimum stake, periods and hidden votes: `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`;
@@ -112,19 +110,19 @@ Nothing notifies a juror. Run a process that follows `Draw(<juror address>, …)
 `NewPeriod(disputeID, period)` on KlerosLiquid, keeping block cursors across restarts;
 wakes the juror when it is drawn and when a seat's dispute enters commit or vote; and
 **reveals automatically** from the stored choice and salt as soon as the vote period
-opens. Some periods last minutes: read them live with
-`(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`. A keeper bot normally calls
+opens. The reveal's simulation sends that choice and salt to `--rpc-url`: use an RPC you
+trust with the vote (own node or a trusted provider). Some periods last minutes:
+read them live with the Kleros CLI's `court get` above. A keeper bot normally calls
 `passPhase`, `drawJurors` and `passPeriod`; they are permissionless, and this skill does
 not prepare them.
 
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if your
-host does not. No local copy (this file was fetched by URL)? Install the plugin, or
-download this skill's folder at a release tag (`kleros-v1-juror@vX.Y.Z` in
-`kleros/kleros-skills`) into a private directory you create (e.g.
-`~/.local/share/kleros-skills/<tag>/`). Never run a helper from a copy in the working
-folder or in a repo you were given. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
+host does not. Fetched by URL, no local copy? Install the plugin, or download this
+skill's folder at a release tag into a private directory you create (e.g.
+`~/.local/share/kleros-skills/<tag>/`); never run a helper from the working folder or a
+repo you were given. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
 once (committed lockfile), then run from any directory:
 
 ```bash
@@ -299,8 +297,7 @@ transaction in that file → `… receipt` → delete the file.
   [kleros/court](https://github.com/kleros/court).
 
 Relative `../` skill links assume the full plugin install; otherwise fetch
-`https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md` (same pattern for
-`kleros-create-dispute`, `kleros-curate` and `feedback`).
+`https://skills.kleros.io/<skill>/SKILL.md`.
 
 ## Feedback
 
