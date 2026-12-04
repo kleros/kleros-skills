@@ -264,11 +264,12 @@ async function fetchFromGateway<T>(uri: string, field: string, fetchImpl: typeof
   throw new CliError(`${field} ${uri} could not be retrieved from the Kleros IPFS gateway (${reason}). Upload the real file with the kleros-ipfs-upload skill and use the CID it returns; never write a CID you did not receive from an upload. Checked: ${url}`, "input");
 }
 
-/// The pinned Kleros CLI, run from this skill's folder: from any other folder `npx`
-/// can resolve a same-named package from that project and agentkit loads that
+/// The pinned Kleros CLI, run from this skill's scripts/ folder (its own package.json
+/// stops npm's prefix search there): from any other folder `npx`
+/// can resolve a same-named package from an enclosing project and agentkit loads that
 /// folder's .env / .env.local. Close the parenthesis after the arguments.
-const SKILL_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
-const AGENTKIT = `(cd '${SKILL_DIR.replace(/'/g, "'\\''")}' && npx -y @kleros/agentkit@0.3.0`;
+const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
+const AGENTKIT = `(cd '${SCRIPTS_DIR.replace(/'/g, "'\\''")}' && npx -y @kleros/agentkit@0.3.0`;
 
 /// A CID-shaped string proves nothing: an invented one is still CID-shaped. The
 /// Kleros gateway answers 4xx for garbage and 5xx/timeout for a CID nobody pinned,

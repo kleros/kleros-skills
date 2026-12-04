@@ -12,7 +12,7 @@ evidence period cannot end before every seat is drawn. The staking phase must la
 random number must be ready: on Gnosis that can add up to about an hour, on Ethereum
 Sepolia a few minutes. Periods can also end before their deadline (every seat committed
 or voted), so poll rather than wait for a deadline. `preflight` prints the current phase;
-`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)` prints a court's period
+`(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)` prints a court's period
 lengths.
 
 ## Ruling

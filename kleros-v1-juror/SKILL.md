@@ -11,14 +11,15 @@ checks the deployment on chain, reads every vote ID, encoding and deadline from 
 chain, and prepares and simulates transactions; it **never signs, sends or posts**.
 
 Plain reads on Gnosis go through the Kleros CLI, always in this pinned form and run
-from this skill's folder: from any other folder, `npx` can pick up a same-named package
-from that project and the CLI loads that folder's `.env` / `.env.local`. It does not
-cover Ethereum Sepolia; there, read the arbitrable's ERC-1497 `MetaEvidence` and
-`Evidence` events directly.
+from this skill's `scripts/` folder, which has its own `package.json`: from anywhere
+else, `npx` can pick up a same-named package from an enclosing project (the working
+folder or any parent of the skill), and the CLI reads `.env` / `.env.local` from the
+folder it runs in (`scripts/` ships none). It does not cover Ethereum Sepolia; there,
+read the arbitrable's ERC-1497 `MetaEvidence` and `Evidence` events directly.
 
-- courts: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
-- a court's minimum stake, periods and hidden votes: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`;
-- a case, its MetaEvidence and evidence: `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`.
+- courts: `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court list --chain gnosis)`;
+- a court's minimum stake, periods and hidden votes: `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`;
+- a case, its MetaEvidence and evidence: `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`.
 
 This skill covers **how to interact**, never how to decide. The choice is an input from
 the juror's own decision process. If asked what to vote, say the choice is the juror's,
@@ -112,7 +113,7 @@ Nothing notifies a juror. Run a process that follows `Draw(<juror address>, …)
 wakes the juror when it is drawn and when a seat's dispute enters commit or vote; and
 **reveals automatically** from the stored choice and salt as soon as the vote period
 opens. Some periods last minutes: read them live with
-`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`. A keeper bot normally calls
+`(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)`. A keeper bot normally calls
 `passPhase`, `drawJurors` and `passPeriod`; they are permissionless, and this skill does
 not prepare them.
 
@@ -270,7 +271,7 @@ Posting again for the same vote IDs replaces the text. API:
 > User: "My wallet was drawn in V1 dispute <id> on Gnosis; I chose 2. Commit and reveal it on time."
 
 With `…` = the full Helper invocation: `… seats --address 0xJuror --dispute <id>
---rpc-url $GNOSIS_RPC --human` → ACTION COMMIT; `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute
+--rpc-url $GNOSIS_RPC --human` → ACTION COMMIT; `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 dispute
 brief <id> --chain gnosis)` → its MetaEvidence is `single-select` →
 `D=${XDG_STATE_HOME:-$HOME/.local/state}/kleros-v1-juror; mkdir -p -m 700 "$D"` →
 `… new-salt --out "$D/<id>-r0.salt"` → `… commit --dispute <id> --choice 2 --salt-file "$D/<id>-r0.salt"
