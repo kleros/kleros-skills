@@ -125,6 +125,11 @@ describe("kleros-v1-create-dispute", () => {
     assert.match(afterCreation, /\*\*last phase\s+change\*\*/);
   });
 
+  it("binds the approval to the exact transaction and network", () => {
+    assert.match(skill, /`prepare --network <approved> --max-fee <approved fee> --expect-calldata <approved\s+Calldata> --from <wallet>`/);
+    assert.match(skill, /only if\s+the user explicitly approves that retry: never automatically, and never to get past a\s+check that blocked/);
+  });
+
   it("describes on-chain interaction only, never how to decide or vote", () => {
     for (const text of [skill, caseFormat, afterCreation]) {
       assert.doesNotMatch(text, /\b(you should vote|how to vote|which option is (right|correct)|weigh the evidence|judge the evidence|coheren)/i);
@@ -256,9 +261,17 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
     for (const jurors of [2, 4, 10_000]) assert.throws(() => h.validateCase({ court: "21", jurors }), /jurors must be odd/, String(jurors));
     for (const jurors of [0, -3, 3.5, 10_003]) assert.throws(() => h.validateCase({ court: "21", jurors }), (error) => error.name === "ZodError", String(jurors));
     assert.throws(() => h.validateCase({ court: "21", numberOfRulingOptions: 2 }), /Unrecognized key/);
-    assert.throws(() => h.validateCase({ court: "21", metaEvidenceURI: "ipfs://QmX" }), /ipfs:\/\/ scheme, which Kleros V1 interfaces do not read; write it as \/ipfs\/QmX/);
+    assert.throws(() => h.validateCase({ court: "21", metaEvidenceURI: "ipfs://QmX1111111111111111111111111111111111111111111" }), /ipfs:\/\/ scheme, which Kleros V1 interfaces do not read; write it as \/ipfs\/QmX1111111111111111111111111111111111111111111/);
     for (const uri of ["/ipfs/Qm/../x", "/ipfs/Qm x", "/ipfs/", "/ipfs/QmA/%2e%2e/QmB", "/ipfs/Qm/x?y", "https://cdn.kleros.link/ipfs/Qm", "/ipfs/Qm\u200bX"]) {
       assert.throws(() => h.validateCase({ court: "21", metaEvidenceURI: uri }), /metaEvidenceURI must be a content-addressed IPFS reference/, uri);
+    }
+    // F4: only CIDv0 (Qm + 44 base58btc) and lowercase base32 CIDv1 (b…), the forms the V1 Court reads;
+    // and no control or line-separator characters anywhere in the path.
+    const v0 = "QmWqmoEXcmKHgeKX3NUk9mMRssZymUj9sYQSQ3vvxTiyDA";
+    const v1 = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+    for (const ok of [`/ipfs/${v0}`, `/ipfs/${v1}`, `/ipfs/${v0}/policy.pdf`]) assert.equal(h.normalizeIpfsUri(ok, "u"), ok);
+    for (const bad of ["/ipfs/QmX", `/ipfs/${v0}0`, `/ipfs/${v0.replace("W", "0")}`, `/ipfs/${v1.toUpperCase()}`, "/ipfs/zdj7Wabc", `/ipfs/${v0}/a\u001b[2Kb`, `/ipfs/${v0}/a\u0085b`, `/ipfs/${v0}/a\u2028b`]) {
+      assert.throws(() => h.normalizeIpfsUri(bad, "u"), /content-addressed IPFS reference/, JSON.stringify(bad));
     }
     const draft = h.validateCase({ court: "0" });
     assert.ok(draft.warnings.some((warning) => /Court 0 is the General Court/.test(warning)));
@@ -276,7 +289,7 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
   it("MetaEvidence (author mode): refuses everything the V1 Court cannot show or this skill does not create", () => {
     const cases = [
       [{ dynamicScriptURI: "/ipfs/QmZZHwVaXWtvChdFPG4UeXStKaC9aHamwQkNTEAfRmT2Fj" }, undefined, /dynamicScriptURI is not allowed/],
-      [{ evidenceDisplayInterfaceURI: "/ipfs/QmX/index.html" }, undefined, /evidenceDisplayInterfaceURI is not allowed/],
+      [{ evidenceDisplayInterfaceURI: "/ipfs/QmX1111111111111111111111111111111111111111111/index.html" }, undefined, /evidenceDisplayInterfaceURI is not allowed/],
       [{}, { type: "multiple-select" }, /rulingOptions\.type must be "single-select"/],
       [{}, { type: undefined }, /rulingOptions\.type must be "single-select" \(got undefined\)/],
       [{}, { titles: ["Only"], descriptions: ["x"] }, /titles has 1 entries/],
@@ -294,8 +307,8 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
       [{ fileTypeExtension: "  " }, undefined, /fileTypeExtension is empty/],
       [{ fileTypeExtension: 1 }, undefined, /fileTypeExtension must be a string/],
       [{ fileURI: "" }, undefined, /fileURI is empty: omit it/],
-      [{ fileURI: "ipfs://QmPolicy" }, undefined, /ipfs:\/\/ scheme/],
-      [{ fileURI: "/ipfs/QmPolicy/My Policy.pdf" }, undefined, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "ipfs://QmPoLicy11111111111111111111111111111111111111" }, undefined, /ipfs:\/\/ scheme/],
+      [{ fileURI: "/ipfs/QmPoLicy11111111111111111111111111111111111111/My Policy.pdf" }, undefined, /fileURI must be a content-addressed IPFS reference/],
       [{ aliases: { "0x00000000000000000000000000000000000000AA": "Client" } }, undefined, /must be a lowercase 0x address/],
       [{ rulingOption: {} }, undefined, /unknown field "rulingOption"/],
     ];
@@ -316,7 +329,7 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
     const soft = h.checkMetaEvidence({ ...real, description: "", category: "", fileURI: "", rulingOptions: { ...real.rulingOptions, descriptions: [] } }, "onchain", 400, "MetaEvidence");
     assert.equal(soft.fileURI, null);
     assert.equal(soft.warnings.length, 5, soft.warnings.join(" | "));
-    assert.equal(h.checkMetaEvidence({ ...real, fileURI: "/ipfs/QmX/DOGE case references.pdf" }, "onchain", 400, "MetaEvidence").fileURI, "/ipfs/QmX/DOGE case references.pdf");
+    assert.equal(h.checkMetaEvidence({ ...real, fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/DOGE case references.pdf" }, "onchain", 400, "MetaEvidence").fileURI, "/ipfs/QmX1111111111111111111111111111111111111111111/DOGE case references.pdf");
     const emptyExtension = h.checkMetaEvidence({ ...real, fileTypeExtension: "" }, "onchain", 400, "MetaEvidence");
     assert.ok(emptyExtension.warnings.some((warning) => /fileTypeExtension is empty/.test(warning)), "a quality issue, so a warning on chain");
     // 37 of the 85 Gnosis Dispute Resolver files (e.g. local ID 79) name their policy with
@@ -327,15 +340,15 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
     assert.ok(accepted.warnings.some((warning) => /mis-encoded file name \(C1 control characters\)/.test(warning)), accepted.warnings.join(" | "));
     assert.match(authorError({ fileURI: misEncoded }), /fileURI must be a content-addressed IPFS reference/, "never in a file authored for a new case");
     for (const [patch, error] of [
-      [{ dynamicScriptURI: "/ipfs/QmOther" }, /dynamicScriptURI is not allowed/],
-      [{ evidenceDisplayInterfaceURI: "/ipfs/QmX" }, /evidenceDisplayInterfaceURI is not allowed/],
+      [{ dynamicScriptURI: "/ipfs/Qmother111111111111111111111111111111111111111" }, /dynamicScriptURI is not allowed/],
+      [{ evidenceDisplayInterfaceURI: "/ipfs/QmX1111111111111111111111111111111111111111111" }, /evidenceDisplayInterfaceURI is not allowed/],
       [{ rulingOptions: { ...real.rulingOptions, type: "uint" } }, /single-select/],
-      [{ fileURI: "/ipfs/QmX/../QmY" }, /fileURI must be a content-addressed IPFS reference/],
-      [{ fileURI: "/ipfs/QmX/a%20b" }, /fileURI must be a content-addressed IPFS reference/],
-      [{ fileURI: "/ipfs/QmX/a\u0001b.pdf" }, /fileURI must be a content-addressed IPFS reference/],
-      [{ fileURI: "/ipfs/QmX/a\tb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
-      [{ fileURI: "/ipfs/QmX/a\nb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
-      [{ fileURI: "/ipfs/QmX/a\u007fb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/../QmY" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a%20b" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a\u0001b.pdf" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a\tb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a\nb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
+      [{ fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a\u007fb.pdf" }, /fileURI must be a content-addressed IPFS reference/],
     ]) {
       assert.throws(() => h.checkMetaEvidence({ ...real, ...patch }, "onchain", 400, "MetaEvidence"), error, JSON.stringify(patch));
     }
@@ -343,9 +356,9 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
 
   it("evidence JSON: name and description required, fileURI optional but never empty, strict keys, 64 KiB", () => {
     assert.deepEqual(h.checkEvidence({ name: " Note ", description: "x" }, 30, "evidence"), { name: "Note", description: "x" });
-    assert.deepEqual(h.checkEvidence({ name: "Log", description: "y", fileURI: "/ipfs/QmX/a.pdf", evidenceSide: 0 }, 60, "evidence").fileURI, "/ipfs/QmX/a.pdf");
+    assert.deepEqual(h.checkEvidence({ name: "Log", description: "y", fileURI: "/ipfs/QmX1111111111111111111111111111111111111111111/a.pdf", evidenceSide: 0 }, 60, "evidence").fileURI, "/ipfs/QmX1111111111111111111111111111111111111111111/a.pdf");
     assert.throws(() => h.checkEvidence({ name: "Log", description: "y", fileURI: "" }, 50, "evidence"), /fileURI is empty; omit it/);
-    for (const padded of [" /ipfs/QmX/a.pdf", "/ipfs/QmX/a.pdf ", "\t/ipfs/QmX/a.pdf\n"]) {
+    for (const padded of [" /ipfs/QmX1111111111111111111111111111111111111111111/a.pdf", "/ipfs/QmX1111111111111111111111111111111111111111111/a.pdf ", "\t/ipfs/QmX1111111111111111111111111111111111111111111/a.pdf\n"]) {
       assert.throws(() => h.checkEvidence({ name: "Log", description: "y", fileURI: padded }, 50, "evidence"), /fileURI has leading or trailing whitespace/, JSON.stringify(padded));
     }
     assert.throws(() => h.checkEvidence({ name: "Log", description: "" }, 50, "evidence"), (error) => error.name === "ZodError");
@@ -431,10 +444,10 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
       [["validate", "--network", "gnosis"], /validate needs --case, --metaevidence or --evidence/],
       [["validate", "--case", fixture("case-gnosis-21")], /--network is required for validate/],
       [["validate", "--case", fixture("case-gnosis-21"), "--network", "gnosis", "--from", "0x000000000000000000000000000000000000dEaD"], /unknown flag --from for validate/],
-      [["evidence", "--evidence-uri", "/ipfs/QmX", "--rpc-url", DEAD_RPC], /evidence needs --dispute <dispute id> or --creation-tx <hash>/],
-      [["evidence", "--evidence-uri", "ipfs://QmX", "--rpc-url", DEAD_RPC, "--dispute", "1"], /--evidence-uri uses the ipfs:\/\/ scheme/],
-      [["evidence", "--evidence-uri", "/ipfs/QmX", "--rpc-url", DEAD_RPC, "--dispute", "0x10"], /--dispute must be a decimal integer/],
-      [["evidence", "--evidence-uri", "/ipfs/QmX", "--rpc-url", DEAD_RPC, "--creation-tx", `0x${"g".repeat(64)}`], /--creation-tx must be a transaction hash/],
+      [["evidence", "--evidence-uri", "/ipfs/QmX1111111111111111111111111111111111111111111", "--rpc-url", DEAD_RPC], /evidence needs --dispute <dispute id> or --creation-tx <hash>/],
+      [["evidence", "--evidence-uri", "ipfs://QmX1111111111111111111111111111111111111111111", "--rpc-url", DEAD_RPC, "--dispute", "1"], /--evidence-uri uses the ipfs:\/\/ scheme/],
+      [["evidence", "--evidence-uri", "/ipfs/QmX1111111111111111111111111111111111111111111", "--rpc-url", DEAD_RPC, "--dispute", "0x10"], /--dispute must be a decimal integer/],
+      [["evidence", "--evidence-uri", "/ipfs/QmX1111111111111111111111111111111111111111111", "--rpc-url", DEAD_RPC, "--creation-tx", `0x${"g".repeat(64)}`], /--creation-tx must be a transaction hash/],
       [["evidence", "--evidence", fixture("evidence-valid"), "--rpc-url", DEAD_RPC, "--dispute", "1"], /unknown flag --evidence for evidence/],
       [["receipt", "--tx", "0x1234", "--rpc-url", DEAD_RPC], /--tx must be a transaction hash/],
     ];
@@ -468,7 +481,7 @@ describe("kleros-v1-create-dispute helper behaviour (offline)", { skip: skipReas
       assert.match(output.error, /could not read the chain ID/);
       for (const secret of ["SECRETKEY", "secret", "QUERYKEY"]) assert.ok(!result.out.includes(secret), `${secret} leaked: ${result.out}`);
     }
-    assert.equal(h.redact("see https://cdn.kleros.link/ipfs/QmX and https://gnosisscan.io/tx/0xabc"), "see https://cdn.kleros.link/ipfs/QmX and https://gnosisscan.io/tx/0xabc");
+    assert.equal(h.redact("see https://cdn.kleros.link/ipfs/QmX1111111111111111111111111111111111111111111 and https://gnosisscan.io/tx/0xabc"), "see https://cdn.kleros.link/ipfs/QmX1111111111111111111111111111111111111111111 and https://gnosisscan.io/tx/0xabc");
     assert.equal(h.redact("HTTP request failed. URL: https://rpc.example/v2/abcDEF123456"), "HTTP request failed. URL: https://rpc.example/<redacted>");
   });
 

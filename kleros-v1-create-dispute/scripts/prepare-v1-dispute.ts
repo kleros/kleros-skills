@@ -6,6 +6,7 @@ import {
   createPublicClient,
   decodeAbiParameters,
   decodeEventLog,
+  decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
   formatEther,
@@ -190,15 +191,21 @@ export function parseMaxFee(raw: string): bigint {
 /// reaches the chain is exactly the one the user wrote and this helper checked.
 /// No whitespace, invisible characters, "?", "#", "%", "\\", "." or ".." segments,
 /// or trailing slash (a URL parser would decode `%2e%2e` or `\\` into another CID).
-export const IPFS_URI_PATTERN = /^\/ipfs\/[A-Za-z0-9]+(\/[^\s\/?#%\\]+)*$/;
+// CID: CIDv0 (`Qm` + 44 base58btc characters) or a lowercase base32 CIDv1 (`b…`),
+// the two forms the V1 Court and the Kleros gateway accept.
+const CID = "(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58,})";
+export const IPFS_URI_PATTERN = new RegExp(`^/ipfs/${CID}(/[^\\s/?#%\\\\]+)*$`);
+// Control characters (C0, DEL, C1) and U+2028/U+2029 would repaint or split the
+// review where the URI is printed.
+const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u2800]/u;
 export function normalizeIpfsUri(raw: string, field: string) {
   const uri = raw.trim();
   if (/^ipfs:\/\//i.test(uri)) {
     throw new Error(`${field} uses the ipfs:// scheme, which Kleros V1 interfaces do not read; write it as /ipfs/${uri.slice(7)}`);
   }
-  if (!IPFS_URI_PATTERN.test(uri) || INVISIBLE.test(uri) || uri.split("/").some((segment) => segment === "." || segment === "..")) {
-    throw new Error(`${field} must be a content-addressed IPFS reference of the form /ipfs/<CID> or /ipfs/<CID>/<path> (no whitespace, invisible characters, "?", "#", "%", "\\", "." or ".." segments, or trailing slash), got ${JSON.stringify(raw)}`);
+  if (!IPFS_URI_PATTERN.test(uri) || INVISIBLE.test(uri) || CONTROL.test(uri) || uri.split("/").some((segment) => segment === "." || segment === "..")) {
+    throw new Error(`${field} must be a content-addressed IPFS reference of the form /ipfs/<CID> or /ipfs/<CID>/<path> (CIDv0 "Qm…" or lowercase base32 "b…"; no whitespace, control or invisible characters, "?", "#", "%", "\\", "." or ".." segments, or trailing slash), got ${JSON.stringify(raw)}`);
   }
   return uri;
 }
@@ -211,7 +218,7 @@ export function normalizeIpfsUri(raw: string, field: string) {
 /// tolerated; the rules are otherwise those of normalizeIpfsUri. C0 controls and DEL
 /// stay refused: URL parsers strip or rewrite them, so the fetched URL would not be
 /// the one jurors' links use. checkIpfsResolves decides whether the file is there.
-const ONCHAIN_FILE_URI_PATTERN = /^\/ipfs\/[A-Za-z0-9]+(\/[^\/?#%\\\x00-\x1f\x7f]+)*$/u;
+const ONCHAIN_FILE_URI_PATTERN = new RegExp(`^/ipfs/${CID}(/[^/?#%\\\\\\x00-\\x1f\\x7f]+)*$`, "u");
 const C1_CONTROL = /[\u0080-\u009f]/u;
 export function checkOnchainFileUri(raw: string, field: string) {
   if (/^ipfs:\/\//i.test(raw)) throw new Error(`${field} ${JSON.stringify(raw)} uses the ipfs:// scheme, which Kleros V1 interfaces do not read`);
@@ -373,7 +380,8 @@ const RULING_OPTION_KEYS = ["type", "titles", "descriptions"];
 /// mode "author": a file about to be uploaded for a new case — every quality rule
 ///   is an error, and dynamic scripts / evidence display interfaces are refused.
 /// mode "onchain": the file behind the case's metaEvidenceURI — anything that would
-///   break the ballot is an error, quality issues are warnings, and the Dispute
+///   break the ballot, and any field this review does not show, is an error;
+///   quality issues are warnings, and the Dispute
 ///   Resolver's own script is tolerated so an existing MetaEvidence can be reused.
 export function checkMetaEvidence(value: unknown, mode: "author" | "onchain", bytes: number, label: string) {
   const errors: string[] = [];
@@ -383,7 +391,7 @@ export function checkMetaEvidence(value: unknown, mode: "author" | "onchain", by
   if (!isPlainObject(value)) throw new Error(`${label} must be a JSON object (ERC-1497 MetaEvidence)`);
   const me = value;
   for (const key of Object.keys(me)) {
-    if (!META_KEYS.includes(key)) soft(`unknown field "${key}" (the V1 Court reads ${META_KEYS.slice(0, 8).join(", ")})`);
+    if (!META_KEYS.includes(key)) errors.push(`unknown field "${key}" (the V1 Court reads ${META_KEYS.slice(0, 8).join(", ")}): this review does not show it, but the Court may render it (e.g. arbitrableInterfaceURI, realityQuestion), so jurors could see something the user never approved. ${mode === "onchain" ? "Reuse a MetaEvidence without it, or upload a new one." : "Remove it."}`);
   }
   if (typeof me.title !== "string" || me.title.trim() === "") errors.push("title must be a non-empty string");
   else if (mode === "author" && me.title.length > 240) errors.push("title is longer than 240 characters");
@@ -399,7 +407,7 @@ export function checkMetaEvidence(value: unknown, mode: "author" | "onchain", by
   if (!isPlainObject(ro)) {
     errors.push('rulingOptions must be an object { "type": "single-select", "titles": [...], "descriptions": [...] }');
   } else {
-    for (const key of Object.keys(ro)) if (!RULING_OPTION_KEYS.includes(key)) soft(`unknown field "rulingOptions.${key}"`);
+    for (const key of Object.keys(ro)) if (!RULING_OPTION_KEYS.includes(key)) errors.push(`unknown field "rulingOptions.${key}": the Court may render it (rulingOptions.reserved adds ballot entries) but this review does not show it`);
     if (ro.type !== "single-select") {
       errors.push(`rulingOptions.type must be "single-select" (got ${JSON.stringify(ro.type)}): this skill only creates single-select cases, whose numberOfRulingOptions is the number of titles; uint, datetime and multiple-select answers use a different encoding`);
     }
@@ -853,7 +861,38 @@ async function prepare(value: unknown, rpcUrl: string, options: QuoteOptions = {
   };
 }
 
-/// The prepared createDispute call from `account`: what preflight estimates and simulate runs.
+/// Simulate exactly the printed transaction: arguments decoded back out of
+/// `prepared.data` (they must re-encode to the same bytes), `prepared.value` to
+/// `prepared.to`. Only a node verdict on the transaction blocks.
+async function simulatePrepared(prepared: Awaited<ReturnType<typeof prepare>>, rpcUrl: string, from: Address) {
+  const { functionName, args } = decodeFunctionData({ abi: proxyAbi, data: prepared.data });
+  if (functionName !== "createDispute" || encodeFunctionData({ abi: proxyAbi, functionName, args }) !== prepared.data) {
+    throw new CliError("internal: prepared calldata does not round-trip through createDispute", "internal");
+  }
+  const blocking: string[] = [];
+  let simulation: { from: Address; nextDisputeId: bigint } | { from: Address; reverted: true; reason: string };
+  try {
+    const simulated = await client(prepared.priced.network, rpcUrl).simulateContract({ account: from, address: prepared.to, abi: proxyAbi, functionName, args, value: prepared.value });
+    simulation = { from, nextDisputeId: simulated.result as bigint };
+  } catch (error) {
+    if (!isTransactionVerdict(error)) throw readFailure(error, "", "simulating createDispute");
+    simulation = { from, reverted: true, reason: shortError(error) };
+    blocking.push(`Simulation from ${from} failed: ${shortError(error)}. The transaction would not create a dispute; do not sign.`);
+  }
+  return { simulation, blocking };
+}
+
+/// `--expect-calldata`: the Calldata line of the approved preflight. The calldata
+/// depends only on the case file (extra data, MetaEvidence URI, option count), so
+/// any difference means the case changed after approval.
+export function parseExpectedCalldata(raw: string): Hex {
+  if (!/^0x(?:[0-9a-fA-F]{2})+$/.test(raw)) {
+    throw new Error(`--expect-calldata must be the 0x-prefixed hex Calldata line from the approved preflight, got ${JSON.stringify(raw.length > 80 ? `${raw.slice(0, 80)}…` : raw)}`);
+  }
+  return raw.toLowerCase() as Hex;
+}
+
+/// The prepared createDispute call from `account`: what preflight estimates.
 const createDisputeCall = (prepared: Awaited<ReturnType<typeof prepare>>, account: Address) => ({
   account,
   address: prepared.to,
@@ -1023,6 +1062,19 @@ async function preflight(value: unknown, rpcUrl: string, options: QuoteOptions &
 
 type Preflight = Awaited<ReturnType<typeof preflight>>;
 
+/// MetaEvidence text in `preflight --human` is party-written. C0/C1 controls (ESC
+/// sequences can repaint earlier lines, CR overwrites a line), U+2028/U+2029 and bidi
+/// controls are printed as visible \u{…} escapes; continuation lines get `   | `, so
+/// the text can never pass for a section header, a check or the BLOCKED banner. The
+/// JSON output and the transaction keep the exact text.
+const UNSAFE_DISPLAY = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
+export function displayText(value: string, continuation = "   | ") {
+  return value
+    .replace(/\r\n/g, "\n")
+    .replace(UNSAFE_DISPLAY, (char) => `\\u{${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}}`)
+    .split("\n").join(`\n${continuation}`);
+}
+
 function formatHumanPreflight(review: Preflight) {
   const cur = review.price.currency;
   const times = review.arbitration.timesPerPeriodSeconds;
@@ -1035,27 +1087,27 @@ function formatHumanPreflight(review: Preflight) {
     `Target: ${review.network.label} (chain ${review.network.chainId})${review.network.production ? "" : " — TEST NETWORK"}`,
     "",
     "PREFLIGHT CHECKS",
-    ...review.checks.map((check) => `[${check.status.toUpperCase()}] ${check.name}: ${check.detail}`),
+    ...review.checks.map((check) => `[${check.status.toUpperCase()}] ${check.name}: ${displayText(check.detail)}`),
     "",
     "CASE (from the MetaEvidence)",
-    `MetaEvidence: ${review.case.metaEvidenceURI} — ${review.case.openableUrl}`,
-    `Title: ${review.case.title}`,
-    `Category: ${review.case.category ?? "(none)"}`,
-    `Description: ${review.case.description || "(empty)"}`,
-    `Juror question: ${review.case.jurorQuestion}`,
+    `MetaEvidence: ${displayText(review.case.metaEvidenceURI)} — ${displayText(review.case.openableUrl)}`,
+    `Title: ${displayText(review.case.title)}`,
+    `Category: ${displayText(review.case.category ?? "(none)")}`,
+    `Description: ${displayText(review.case.description || "(empty)")}`,
+    `Juror question: ${displayText(review.case.jurorQuestion)}`,
     "",
     `JUROR BALLOT (${review.case.ballot.length} choices: ruling 0 plus ${review.case.numberOfRulingOptions.toString()} options)`,
   ];
   for (const option of review.case.ballot) {
-    lines.push(`[ruling ${option.ruling}] ${option.title}${option.reserved ? "  — shown by the Court, not from this MetaEvidence" : ""}`);
-    lines.push(`   ${option.description || "(no description)"}`);
+    lines.push(`[ruling ${option.ruling}] ${displayText(option.title)}${option.reserved ? "  — shown by the Court, not from this MetaEvidence" : ""}`);
+    lines.push(`   ${displayText(option.description || "(no description)")}`);
   }
   const parties = Object.entries(review.case.parties);
   lines.push(
     "",
     "POLICY AND EVIDENCE",
-    `Policy file: ${review.policy.fileURI ?? "(none)"}${review.policy.openableUrl ? ` — ${review.policy.openableUrl}` : ""}`,
-    `Parties (aliases): ${parties.length > 0 ? parties.map(([address, name]) => `${name} = ${address}`).join("; ") : "(none)"}`,
+    `Policy file: ${displayText(review.policy.fileURI ?? "(none)")}${review.policy.openableUrl ? ` — ${displayText(review.policy.openableUrl)}` : ""}`,
+    `Parties (aliases): ${parties.length > 0 ? parties.map(([address, name]) => `${displayText(String(name))} = ${displayText(address)}`).join("; ") : "(none)"}`,
     `Initial evidence: ${review.policy.initialEvidence}`,
     "",
     "ARBITRATION SETUP",
@@ -1465,7 +1517,7 @@ commands:
              (--case may be left out to check only a MetaEvidence or evidence file before upload)
   quote      --case <file> --rpc-url <url> [--network <name>] [--max-fee <amount>]
   preflight  --case <file> --rpc-url <url> [--network <name>] [--max-fee <amount>] [--from <address>] [--human]
-  prepare    --case <file> --rpc-url <url> [--network <name>] [--max-fee <amount>]
+  prepare    --case <file> --rpc-url <url> [--network <name>] [--max-fee <amount>] [--expect-calldata <0x…>] [--from <address>]
   simulate   --case <file> --rpc-url <url> --from <address> [--network <name>] [--max-fee <amount>]
   evidence   --evidence-uri </ipfs/CID> --rpc-url <url> (--dispute <id> | --creation-tx <hash>) [--network <name>]
   receipt    --tx <hash> --rpc-url <url> [--network <name>] [--dispute <id>]
@@ -1486,7 +1538,7 @@ export const COMMAND_FLAGS: Record<string, { value: readonly string[]; boolean: 
   validate: { value: ["--case", "--network", "--metaevidence", "--evidence"], boolean: [], required: ["--network"] },
   quote: { value: ["--case", "--rpc-url", "--network", "--max-fee"], boolean: [], required: ["--case", "--rpc-url"] },
   preflight: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--from"], boolean: ["--human"], required: ["--case", "--rpc-url"] },
-  prepare: { value: ["--case", "--rpc-url", "--network", "--max-fee"], boolean: [], required: ["--case", "--rpc-url"] },
+  prepare: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--expect-calldata", "--from"], boolean: [], required: ["--case", "--rpc-url"] },
   simulate: { value: ["--case", "--rpc-url", "--network", "--max-fee", "--from"], boolean: [], required: ["--case", "--rpc-url", "--from"] },
   evidence: { value: ["--evidence-uri", "--rpc-url", "--network", "--dispute", "--creation-tx"], boolean: [], required: ["--evidence-uri", "--rpc-url"] },
   receipt: { value: ["--tx", "--rpc-url", "--network", "--dispute"], boolean: [], required: ["--tx", "--rpc-url"] },
@@ -1554,6 +1606,7 @@ function parseCommandLineUnchecked(argv: readonly string[]) {
   const tx = get("--tx");
   const creationTx = get("--creation-tx");
   const evidenceUri = get("--evidence-uri");
+  const expectCalldata = get("--expect-calldata");
   if (command === "evidence" && dispute === undefined && creationTx === undefined) {
     throw new Error("evidence needs --dispute <dispute id> or --creation-tx <hash>");
   }
@@ -1574,6 +1627,7 @@ function parseCommandLineUnchecked(argv: readonly string[]) {
     disputeId: dispute === undefined ? undefined : parseDecimalId(dispute, "--dispute"),
     tx: tx === undefined ? undefined : parseTxHash(tx, "--tx"),
     creationTx: creationTx === undefined ? undefined : parseTxHash(creationTx, "--creation-tx"),
+    expectCalldata: expectCalldata === undefined ? undefined : parseExpectedCalldata(expectCalldata),
   };
 }
 
@@ -1692,7 +1746,20 @@ async function runCommand(argv: readonly string[]) {
   } else if (command === "prepare") {
     const prepared = await prepare(await readCase(), rpcUrl, quoteOptions);
     const { priced, ...rest } = prepared;
-    output = { ok: true, blocking: [], network: networkSummary(priced.network), checks: priced.checks, ...rest };
+    if (cli.expectCalldata !== undefined && prepared.data.toLowerCase() !== cli.expectCalldata) {
+      // Refuse outright: no transaction is printed, so nothing unapproved can be sent.
+      throw new CliError("the prepared calldata differs from --expect-calldata (the approved preflight's Calldata): the case file changed after approval. Do not send anything; re-run preflight --human and get a fresh approval.", "input");
+    }
+    const binding = { calldataMatchesApproved: cli.expectCalldata === undefined ? "not checked: pass --expect-calldata <approved preflight Calldata>" : true };
+    if (cli.from === undefined) {
+      output = { ok: true, blocking: [], network: networkSummary(priced.network), checks: priced.checks, ...rest, binding };
+    } else {
+      const { simulation, blocking } = await simulatePrepared(prepared, rpcUrl, cli.from);
+      output = blocking.length === 0
+        ? { ok: true, blocking, network: networkSummary(priced.network), checks: priced.checks, ...rest, binding, simulation }
+        // Blocked: withhold to/value/data so a failing transaction is never handed to a wallet.
+        : { ok: false, blocking, network: networkSummary(priced.network), checks: priced.checks, binding, simulation, warnings: [...prepared.warnings, ...blocking] };
+    }
   } else if (command === "preflight") {
     const review = await preflight(await readCase(), rpcUrl, { ...quoteOptions, from: cli.from });
     if (cli.human) {
@@ -1703,16 +1770,7 @@ async function runCommand(argv: readonly string[]) {
   } else if (command === "simulate") {
     const prepared = await prepare(await readCase(), rpcUrl, quoteOptions);
     const { priced, ...rest } = prepared;
-    const blocking: string[] = [];
-    let simulation: { nextDisputeId: bigint } | { reverted: true; reason: string };
-    try {
-      const simulated = await client(priced.network, rpcUrl).simulateContract(createDisputeCall(prepared, cli.from as Address));
-      simulation = { nextDisputeId: simulated.result as bigint };
-    } catch (error) {
-      if (!isTransactionVerdict(error)) throw readFailure(error, "", "simulating createDispute");
-      simulation = { reverted: true, reason: shortError(error) };
-      blocking.push(`Simulation from ${cli.from} failed: ${shortError(error)}. The transaction would not create a dispute; do not sign.`);
-    }
+    const { simulation, blocking } = await simulatePrepared(prepared, rpcUrl, cli.from as Address);
     output = {
       ok: blocking.length === 0,
       blocking,

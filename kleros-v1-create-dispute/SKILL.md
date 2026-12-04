@@ -61,7 +61,7 @@ V1 dispute progress:
 - [ ] 3. MetaEvidence drafted (references/case-format.md); validate --network NET --metaevidence passes
 - [ ] 4. MetaEvidence uploaded (operation=meta-evidence, approved price) → /ipfs/<CID> as metaEvidenceURI
 - [ ] 5. validate --case passes; preflight --human shown verbatim; user explicitly approved
-- [ ] 6. prepare --max-fee <approved fee>; value (wei) == approved fee in wei; simulate --from ok
+- [ ] 6. prepare --network --max-fee --expect-calldata <approved Calldata> --from ok; value (wei) == approved fee
 - [ ] 7. Within 5 minutes of prepare, exactly its to/value/data sent from the user's wallet
 - [ ] 8. receipt → dispute ID, evidence group, court, jurors reported
 - [ ] 9. Evidence, if any (uploaded before 5, approved with the case): evidence → send at once → receipt --dispute → visible
@@ -83,9 +83,12 @@ V1 dispute progress:
    the ballot jurors will see: ruling 0 plus the MetaEvidence titles. Show it
    **verbatim**, ask the user to approve this network, court, ballot and fee (and the
    evidence, if any) explicitly, and **stop** until they answer.
-6. `prepare --max-fee <approved fee>` re-quotes; a fee above the cap stops it. Its `value`
-   is in **wei** and must equal the approved preflight's `Arbitration fee: … (… wei)`,
-   or stop and re-approve. Then `simulate --from`.
+6. `prepare --network <approved> --max-fee <approved fee> --expect-calldata <approved
+   Calldata> --from <wallet>`: it re-quotes (a fee above the cap stops it), refuses if
+   the calldata differs from the approved preflight's `Calldata` line (the case changed:
+   re-run preflight and re-approve), and simulates exactly what it prints. `--network`
+   binds the approved chain, since the calldata is the same on both. Its `value` is in
+   **wei** and must equal the approved `Arbitration fee: … (… wei)`, or stop and re-approve.
 7. Send **exactly** its `to`, `value` and `data` within 5 minutes (`quote.expiresAt`;
    later, run `prepare` again). Never edit calldata, change `value`, or build the
    transaction yourself.
@@ -132,7 +135,7 @@ Below, `…` stands for that whole invocation up to `COMMAND`; always type it ou
 … validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]
 … quote     --case CASE --rpc-url RPC [--max-fee AMOUNT]
 … preflight --case CASE --rpc-url RPC [--from 0x...] [--max-fee AMOUNT] [--human]
-… prepare   --case CASE --rpc-url RPC [--max-fee AMOUNT]
+… prepare   --case CASE --rpc-url RPC [--max-fee AMOUNT] [--expect-calldata 0x...] [--from 0x...]
 … simulate  --case CASE --rpc-url RPC --from 0x... [--max-fee AMOUNT]
 … evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)
 … receipt   --tx 0x... --rpc-url RPC [--dispute ID]
@@ -257,8 +260,8 @@ existing single-select MetaEvidence CID (or one new approved upload) → `… va
 --network sepolia --case case.json` → `… preflight --case case.json --rpc-url
 $SEPOLIA_RPC --from 0xWallet --human`, pasted whole; ask "Approve creating this case on
 Ethereum Sepolia?" and **stop**. On yes: `… prepare --case case.json --rpc-url
-$SEPOLIA_RPC --max-fee <approved fee>` → `… simulate --case case.json --rpc-url
-$SEPOLIA_RPC --from 0xWallet` → hand `to`/`value`/`data` to the wallet unchanged → `…
+$SEPOLIA_RPC --network sepolia --max-fee <approved fee> --expect-calldata <approved
+Calldata> --from 0xWallet` → hand its `to`/`value`/`data` to the wallet unchanged → `…
 receipt --tx 0xHash --rpc-url $SEPOLIA_RPC` → report the dispute ID and evidence group.
 Gnosis needs its own `case.json`, a new `preflight --human` and a separate explicit
 approval.

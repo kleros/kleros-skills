@@ -34,7 +34,7 @@
       "type": "skill-md",
       "description": "Create a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepare evidence for it — MetaEvidence validation, deployment checks incl. the pinned xKlerosLiquid implementation, exact fee quote, prepared calldata, simulation, receipt parsing, and evidence keyed by the on-chain evidence group; prepares transactions, never signs",
       "url": "https://skills.kleros.io/kleros-v1-create-dispute/SKILL.md",
-      "digest": "sha256:fe6fe8f6d7a7ac04d0dc278edb8fe9f3c0b098c03cd706d267fb461cc43edb37"
+      "digest": "sha256:a24fbaf45c18a05da00afee820dc39c1bf21ff7cab7b42af5124fa5f78c2cd3e"
     },
     {
       "name": "kleros-v1-juror",

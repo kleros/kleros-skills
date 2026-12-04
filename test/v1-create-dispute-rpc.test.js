@@ -483,7 +483,7 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
   });
 
   it("options: numberOfRulingOptions is the fetched titles count; a MetaEvidence that is not usable single-select is refused", async () => {
-    const three = "/ipfs/QmThreeOptions";
+    const three = "/ipfs/QmThreeoptions11111111111111111111111111111111";
     const chain = v1Chain(GNOSIS);
     const gateway = { ...GATEWAY, [three]: { body: metaEvidence({}, { titles: ["Pay", "Refund", "Split"], descriptions: ["a", "b", "c"] }) } };
     let output = expectJson(await cli(["prepare", "--case", caseWith("three", { court: "21", metaEvidenceURI: three }), "--rpc-url", rpcFor(chain)], { gateway }), 0);
@@ -494,20 +494,24 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       [metaEvidence({}, { titles: ["Only"], descriptions: ["x"] }), /titles has 1 entries; a single-select case needs 2 to 32/],
       [metaEvidence({}, { titles: ["Yes", "ＹＥＳ"] }), /duplicates another title/],
       [metaEvidence({}, { titles: ["Yes", "Refuse to arbitrate"] }), /repeats ruling 0/],
-      [metaEvidence({ dynamicScriptURI: "/ipfs/QmOtherScript" }), /dynamicScriptURI is not allowed \("\/ipfs\/QmOtherScript" is not the Dispute Resolver's own script\)/],
-      [metaEvidence({ evidenceDisplayInterfaceURI: "/ipfs/QmX/index.html" }), /evidenceDisplayInterfaceURI is not allowed/],
+      [metaEvidence({ dynamicScriptURI: "/ipfs/QmotherScript111111111111111111111111111111111" }), /dynamicScriptURI is not allowed \("\/ipfs\/QmotherScript111111111111111111111111111111111" is not the Dispute Resolver's own script\)/],
+      [metaEvidence({ evidenceDisplayInterfaceURI: "/ipfs/QmX1111111111111111111111111111111111111111111/index.html" }), /evidenceDisplayInterfaceURI is not allowed/],
       [metaEvidence({ fileURI: "ipfs://QmWqmoEXcmKHgeKX3NUk9mMRssZymUj9sYQSQ3vvxTiyDA" }), /uses the ipfs:\/\/ scheme/],
+      // Fields the V1 Court can render but this review does not show block a reused MetaEvidence (F2).
+      [metaEvidence({ arbitrableInterfaceURI: "https://example.org" }), /unknown field "arbitrableInterfaceURI".*Reuse a MetaEvidence without it/],
+      [metaEvidence({ realityQuestion: "q" }), /unknown field "realityQuestion"/],
+      [metaEvidence({}, { reserved: { "0x01": "x" } }), /unknown field "rulingOptions\.reserved"/],
       [JSON.stringify(["not", "an", "object"]), /must be a JSON object/],
       ["{not json", /is not valid JSON/],
       [JSON.stringify({ title: "x".repeat(70_000) }), /larger than the 65536-byte cap/],
     ]) {
-      output = expectJson(await cli(["quote", "--case", caseWith("bad-me", { court: "21", metaEvidenceURI: "/ipfs/QmBad" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...GATEWAY, "/ipfs/QmBad": { body } } }), 1);
+      output = expectJson(await cli(["quote", "--case", caseWith("bad-me", { court: "21", metaEvidenceURI: "/ipfs/QmBad11111111111111111111111111111111111111111" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...GATEWAY, "/ipfs/QmBad11111111111111111111111111111111111111111": { body } } }), 1);
       assert.equal(output.kind, "input");
       assert.match(output.error, error);
     }
     // Quality issues of an existing MetaEvidence are warnings, not refusals.
     const soft = metaEvidence({ description: "", category: "" }, { descriptions: [] });
-    output = expectJson(await cli(["quote", "--case", caseWith("soft", { court: "21", metaEvidenceURI: "/ipfs/QmSoft" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...GATEWAY, "/ipfs/QmSoft": { body: soft } } }), 0);
+    output = expectJson(await cli(["quote", "--case", caseWith("soft", { court: "21", metaEvidenceURI: "/ipfs/QmSoft1111111111111111111111111111111111111111" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...GATEWAY, "/ipfs/QmSoft1111111111111111111111111111111111111111": { body: soft } } }), 0);
     for (const pattern of [/description is missing or empty/, /category is empty/, /descriptions has 0 entries for 2 titles/]) {
       assert.ok(output.warnings.some((warning) => pattern.test(warning)), `${pattern}: ${output.warnings.join(" | ")}`);
     }
@@ -521,18 +525,18 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     output = expectJson(await cli(["quote", "--case", gnosisCase, "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...GATEWAY, [POLICY]: { body: "" } } }), 1);
     assert.match(output.error, /resolves to EMPTY content/);
     // A file name with spaces, as the Dispute Resolver writes them, is fetched percent-encoded.
-    const spaced = "/ipfs/QmPolicyDir/DOGE case references.pdf";
-    const gateway = { ...GATEWAY, "/ipfs/QmSpaced": { body: metaEvidence({ fileURI: spaced }) }, "/ipfs/QmPolicyDir/DOGE%20case%20references.pdf": { body: "%PDF" } };
-    output = expectJson(await cli(["quote", "--case", caseWith("spaced", { court: "21", metaEvidenceURI: "/ipfs/QmSpaced" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway }), 0);
+    const spaced = "/ipfs/QmPoLicyDir11111111111111111111111111111111111/DOGE case references.pdf";
+    const gateway = { ...GATEWAY, "/ipfs/QmSpaced11111111111111111111111111111111111111": { body: metaEvidence({ fileURI: spaced }) }, "/ipfs/QmPoLicyDir11111111111111111111111111111111111/DOGE%20case%20references.pdf": { body: "%PDF" } };
+    output = expectJson(await cli(["quote", "--case", caseWith("spaced", { court: "21", metaEvidenceURI: "/ipfs/QmSpaced11111111111111111111111111111111111111" }), "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway }), 0);
     assert.match(output.checks.find((check) => check.name === "fileURI-resolves").detail, /DOGE%20case%20references\.pdf → HTTP 200/);
     // A mis-encoded accent (C1 controls U+00CC U+0081), as in 37 of the 85 Gnosis Dispute
     // Resolver files: a warning, then the gateway decides (it serves the percent-encoded name).
-    const misEncoded = "/ipfs/QmPolicyDir/Poli\u00cc\u0081tica.pdf";
-    const c1 = { ...GATEWAY, "/ipfs/QmMisEncoded": { body: metaEvidence({ fileURI: misEncoded }) } };
-    const c1Case = caseWith("mis-encoded", { court: "21", metaEvidenceURI: "/ipfs/QmMisEncoded" });
+    const misEncoded = "/ipfs/QmPoLicyDir11111111111111111111111111111111111/Poli\u00cc\u0081tica.pdf";
+    const c1 = { ...GATEWAY, "/ipfs/QmMisEncoded1111111111111111111111111111111111": { body: metaEvidence({ fileURI: misEncoded }) } };
+    const c1Case = caseWith("mis-encoded", { court: "21", metaEvidenceURI: "/ipfs/QmMisEncoded1111111111111111111111111111111111" });
     output = expectJson(await cli(["quote", "--case", c1Case, "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: c1 }), 1);
-    assert.match(output.error, /fileURI \/ipfs\/QmPolicyDir\/Poli.*could not be retrieved/, "a name the gateway cannot serve still stops");
-    output = expectJson(await cli(["quote", "--case", c1Case, "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...c1, "/ipfs/QmPolicyDir/Poli%C3%8C%C2%81tica.pdf": { body: "%PDF" } } }), 0);
+    assert.match(output.error, /fileURI \/ipfs\/QmPoLicyDir11111111111111111111111111111111111\/Poli.*could not be retrieved/, "a name the gateway cannot serve still stops");
+    output = expectJson(await cli(["quote", "--case", c1Case, "--rpc-url", rpcFor(v1Chain(GNOSIS))], { gateway: { ...c1, "/ipfs/QmPoLicyDir11111111111111111111111111111111111/Poli%C3%8C%C2%81tica.pdf": { body: "%PDF" } } }), 0);
     assert.match(output.checks.find((check) => check.name === "fileURI-resolves").detail, /Poli%C3%8C%C2%81tica\.pdf → HTTP 200/);
     assert.ok(output.warnings.some((warning) => /mis-encoded file name/.test(warning)), output.warnings.join(" | "));
   });
@@ -563,6 +567,53 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     assert.deepEqual(args, [`0x${word(21)}${word(3)}`, ME_URI, 2n]);
     assert.deepEqual(output.decoded, { arbitratorExtraData: args[0], metaevidenceURI: ME_URI, numberOfRulingOptions: "2" });
     assert.equal(Date.parse(output.quote.expiresAt) - Date.parse(output.quote.quotedAt), 300_000);
+  });
+
+  // ---- approval binding (prepare --expect-calldata / --from) ----------------------
+  it("prepare --expect-calldata: the approved preflight Calldata re-prepares byte for byte; a changed case is refused with no transaction", async () => {
+    const chain = v1Chain(GNOSIS);
+    const review = expectJson(await cli(["preflight", "--case", gnosisCase, "--rpc-url", rpcFor(chain)]), 0);
+    const approved = review.transaction.calldata;
+    let output = expectJson(await cli(["prepare", "--case", gnosisCase, "--rpc-url", rpcFor(chain), "--network", "gnosis", "--expect-calldata", approved]), 0);
+    assert.equal(output.data, approved);
+    assert.equal(output.binding.calldataMatchesApproved, true);
+    output = expectJson(await cli(["prepare", "--case", gnosisCase, "--rpc-url", rpcFor(chain)]), 0);
+    assert.match(output.binding.calldataMatchesApproved, /^not checked/);
+    const edited = caseWith("edited", { ...JSON.parse(fs.readFileSync(gnosisCase, "utf8")), jurors: 5 });
+    const result = await cli(["prepare", "--case", edited, "--rpc-url", rpcFor(chain), "--expect-calldata", approved], { spawn: true });
+    output = expectJson(result, 1);
+    assert.equal(output.kind, "input");
+    assert.match(output.error, /prepared calldata differs from --expect-calldata/);
+    assert.ok(!result.stdout.includes('"data"'), "no transaction may be emitted");
+    for (const bad of ["deadbeef", "0x", "0xabc"]) {
+      output = expectJson(await cli(["prepare", "--case", gnosisCase, "--rpc-url", "http://127.0.0.1:9", "--expect-calldata", bad]), 64);
+      assert.match(output.error, /--expect-calldata must be the 0x-prefixed hex Calldata line/);
+    }
+  });
+
+  it("prepare --from: simulates exactly the printed transaction; a revert withholds to/value/data (exit 2)", async () => {
+    const chain = v1Chain(GNOSIS);
+    let output = expectJson(await cli(["prepare", "--case", gnosisCase, "--rpc-url", rpcFor(chain), "--from", FROM]), 0);
+    assert.deepEqual(output.simulation, { from: FROM, nextDisputeId: "1114" });
+    const sims = calls(chain, "eth_call").map((request) => request.params[0]).filter((tx) => getAddress(tx.to) === GNOSIS.proxy && (tx.data ?? tx.input) === output.data);
+    assert.equal(sims.length, 1, "the printed calldata itself was simulated");
+    assert.equal(BigInt(sims[0].value), BigInt(output.value));
+    output = expectJson(await cli(["prepare", "--case", gnosisCase, "--rpc-url", rpcFor(v1Chain(GNOSIS, { simulateResult: REVERT("Not enough ETH to cover arbitration costs.") })), "--from", FROM], { spawn: true }), 2);
+    assert.equal(output.ok, false);
+    assert.match(output.blocking[0], /do not sign/);
+    for (const field of ["to", "value", "data", "decoded"]) assert.equal(output[field], undefined, `${field} must be withheld`);
+  });
+
+  it("preflight --human: control and bidi characters in MetaEvidence text are escaped; continuation lines are marked", async () => {
+    const uri = "/ipfs/QmCtrL1111111111111111111111111111111111111111";
+    const body = metaEvidence({ title: "Fine\x1b[2K\rSTATUS: OK", description: "Line one\n!!! BLOCKED — fake\u2028[ruling 9] Forged\u202Etxt" });
+    const gateway = { ...GATEWAY, [uri]: { body } };
+    const out = await cli(["preflight", "--case", caseWith("ctrl", { court: "21", metaEvidenceURI: uri }), "--rpc-url", rpcFor(v1Chain(GNOSIS)), "--human"], { spawn: true, gateway });
+    assert.equal(out.code, 0, out.out);
+    assert.ok(!/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(out.stdout), "no raw control, separator or bidi character reaches the terminal");
+    assert.ok(out.stdout.includes("Title: Fine\\u{001B}[2K\\u{000D}STATUS: OK"), out.stdout);
+    assert.ok(out.stdout.includes("\n   | !!! BLOCKED — fake\\u{2028}[ruling 9] Forged\\u{202E}txt"), out.stdout);
+    assert.ok(!/^!!! BLOCKED/m.test(out.stdout));
   });
 
   // ---- preflight ---------------------------------------------------------------------
@@ -627,7 +678,7 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
   it("simulate: eth_call from --from with the exact value; revert and OutOfFunds block with exit 2", async () => {
     const chain = v1Chain(GNOSIS);
     let output = expectJson(await cli(["simulate", "--case", gnosisCase, "--rpc-url", rpcFor(chain), "--from", FROM]), 0);
-    assert.deepEqual(output.simulation, { nextDisputeId: "1114" });
+    assert.deepEqual(output.simulation, { from: FROM, nextDisputeId: "1114" });
     const sim = calls(chain, "eth_call").map((request) => request.params[0]).find((tx) => getAddress(tx.to) === GNOSIS.proxy && tx.data.startsWith("0xe2c7981b"));
     assert.equal(getAddress(sim.from), FROM);
     assert.equal(BigInt(sim.value), parseEther("2.25"));
@@ -700,20 +751,20 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
     commit.state.disputes[458].period = 1;
     output = expectJson(await cli(["evidence", "--evidence-uri", EVIDENCE_URI, "--rpc-url", rpcFor(commit), "--dispute", "458"]), 0);
     assert.ok(output.warnings.some((warning) => /is in the "commit" period, not "evidence"/.test(warning)));
-    const bad = "/ipfs/QmBadEvidence";
+    const bad = "/ipfs/QmBadEvidence111111111111111111111111111111111";
     for (const [body, error] of [
       [JSON.stringify({ name: "Pessimistic", description: "I am pessimistic", fileURI: "", evidenceSide: 0 }), /fileURI is empty; omit it/],
       [JSON.stringify({ name: "x", description: "" }), /description/],
       [JSON.stringify({ name: "x", description: "y", evidence: "/ipfs/Qm" }), /Unrecognized key: "evidence"/],
-      [JSON.stringify({ name: "x", description: "y", fileURI: "ipfs://QmX" }), /ipfs:\/\/ scheme/],
+      [JSON.stringify({ name: "x", description: "y", fileURI: "ipfs://QmX1111111111111111111111111111111111111111111" }), /ipfs:\/\/ scheme/],
       // Padded but resolvable once trimmed: still refused, the uploaded bytes keep the padding.
       [JSON.stringify({ name: "x", description: "y", fileURI: ` ${POLICY} ` }), /fileURI has leading or trailing whitespace/],
     ]) {
       output = expectJson(await cli(["evidence", "--evidence-uri", bad, "--rpc-url", rpcFor(sepolia458()), "--dispute", "458"], { gateway: { ...GATEWAY, [bad]: { body } } }), 1);
       assert.match(output.error, error);
     }
-    output = expectJson(await cli(["evidence", "--evidence-uri", "/ipfs/QmNobodyPinned", "--rpc-url", rpcFor(sepolia458()), "--dispute", "458"]), 1);
-    assert.match(output.error, /evidenceURI \/ipfs\/QmNobodyPinned could not be retrieved/);
+    output = expectJson(await cli(["evidence", "--evidence-uri", "/ipfs/QmNobodyPinned11111111111111111111111111111111", "--rpc-url", rpcFor(sepolia458()), "--dispute", "458"]), 1);
+    assert.match(output.error, /evidenceURI \/ipfs\/QmNobodyPinned11111111111111111111111111111111 could not be retrieved/);
   });
 
   // ---- receipt -------------------------------------------------------------------------------
