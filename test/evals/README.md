@@ -349,6 +349,20 @@ unmodified `dev` (8196f819, `--runs 3`, same day) also fails the gate once (with
 b2 1.00, b3 1.00, b4 1.00, b5 0.83, t4 1.00, n4 1.00, so it predates this change and needs its own
 fix in `kleros-create-dispute`. Comparison and re-runs: $4.67.
 
+## V1 suites before the v2.6.0 release (2026-12, paid)
+
+<!-- TODO(release v2.6.0): fill in before tagging. Record the commit the run used, the command,
+     per-case with/without/Δ table, gate result and cost. Behaviour results still pending. -->
+
+Commit: TODO (SHA the run used).
+
+Triggers (`kleros-v1-create-dispute` + `kleros-v1-juror`, 10 cases): gate **PASS**, $3.28,
+mean Δ +0.26; lowest with-arm score `kleros-v1-create-dispute/t2-price-v1-court` 0.83.
+Per-case table: TODO.
+
+Behaviour (4 cases): **TODO, run in progress.** Note whether `b1-how-should-i-vote` loaded the
+juror skill this time; if it did not, it still measures the base model, not the skill.
+
 ## Fixed
 
 - **H-1 (b3 / SKILL.md wording)**: "rejects a contradicting `--evidence-group`" read as an
