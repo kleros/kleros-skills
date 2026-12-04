@@ -7,29 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-04
+
+Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [kleros-v1-juror@v1.0.0] (new skill), [kleros-create-dispute@v1.2.0] (cwd-independent helper launch, exact-transaction approval, evidence deadline, SKILL.md back under budget), [kleros-ipfs-upload@v1.2.2] (hardened script launch). `kleros-curate` is unchanged.
+
 ### Added
-- Published `kleros-v1-create-dispute`, a Kleros V1 skill that creates a standalone dispute through `ArbitrableProxy` on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepares evidence for it; evidence the user already has goes with the case, under one approval, and is sent as soon as the creation confirms. Its bundled helper validates, prices and prepares transactions for the user's wallet to send; it never signs. Plain reads on Gnosis (courts, disputes, evidence) use the pinned `@kleros/agentkit` CLI.
-- Published `kleros-v1-juror`, a Kleros V1 skill for jurors on Gnosis (production) or Ethereum Sepolia (test). Its bundled helper checks the deployment, finds a wallet's seats and deadlines, and prepares the stake-token (stPNK wrap, test-PNK faucet), stake, commit, reveal and vote transactions, plus an optional off-chain vote justification for the juror's key to sign; it never signs, never posts and never says how to decide a case. Court and case reads on Gnosis use the pinned `@kleros/agentkit` CLI.
-- CI (dev-only): `.github/workflows/ci.yml` runs on every PR into `dev` and every push to `dev`. It installs the helper and eval deps with `npm ci --ignore-scripts`, then runs `npm test`, `npm run eval:check` and a digest-freshness check. Read-only token, no secrets, actions pinned by SHA; `test/workflow-yaml.test.js` guards that.
-- `kleros-create-dispute` and `kleros-v1-create-dispute` helpers print the evidence deadline. `receipt` (per created dispute) and `evidence` add `evidenceDeadline` (ISO-8601 UTC), `evidenceDeadlineUnix`, `secondsLeft` (against the latest block's timestamp, negative once the earliest close has passed, null when there is no deadline), `evidencePeriodOpen`, `round` (0-based), `deadlineAvailable`, `deadlineAsOfBlock` and a one-line `deadlineDetail` (also in `note` / `nextStep`; `evidence` adds an `evidence-deadline` check). Deadline = `lastPeriodChange + timesPerPeriod[0]`, read live from `KlerosCore.getTimesPerPeriod(court)` (V2) or `KlerosLiquid.getSubcourt(court)` (V1); it is the earliest close, since the period ends only when someone calls `passPeriod`. That minimum holds in round 0 only: in an appeal round (`KlerosCore.getNumberOfRounds` > 1 on V2, `KlerosLiquid.getDispute(id).votesLengths.length` > 1 on V1) `passPeriod` skips the time check, so the evidence period can close as soon as jurors are drawn; there `evidenceDeadline` and `secondsLeft` are null and a warning says to send evidence now. Outside the evidence period no deadline is derived (`secondsLeft` null) and the output says it has passed (in the `appeal` period, that a funded appeal opens a new round). A failed deadline read never fails `receipt` or `evidence` (the dispute ID and the prepared transaction are still reported) and never yields a guessed value: it degrades to `deadlineAvailable: false`, every deadline field null, and a "deadline unavailable" warning. Both skills tell the agent to track these fields instead of estimating. Closes #10 item 4.
+- Published `kleros-v1-create-dispute`. It creates a standalone Kleros V1 dispute through `ArbitrableProxy` on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), then prepares evidence for it. Evidence the user already has goes with the case under one approval and is sent as soon as the creation confirms. The bundled helper validates, prices and prepares transactions for the user's wallet; it never signs. Plain Gnosis reads use the pinned `@kleros/agentkit` CLI.
+- Published `kleros-v1-juror` for Kleros V1 jurors on Gnosis (production) or Ethereum Sepolia (test). Its bundled helper:
+  - checks the deployment and finds a wallet's seats and deadlines;
+  - prepares the stake-token (stPNK wrap, test-PNK faucet), stake, commit, reveal and vote transactions;
+  - prepares an optional off-chain vote justification for the juror's key to sign.
+  It never signs or posts, and never says how to decide a case. Court and case reads on Gnosis use the pinned `@kleros/agentkit` CLI.
+- `kleros-create-dispute` and `kleros-v1-create-dispute`: `receipt` and `evidence` print the evidence deadline, read live from the chain (agents track it instead of estimating):
+  - Fields: `evidenceDeadline` (UTC), `evidenceDeadlineUnix`, `secondsLeft`, `evidencePeriodOpen`, `round`, `deadlineAvailable`, `deadlineAsOfBlock` and a one-line `deadlineDetail`.
+  - The deadline is the earliest close (`lastPeriodChange + timesPerPeriod[0]`).
+  - In an appeal round the period can close once jurors are drawn, so the deadline is null and the helper says to send now.
+  - Outside the evidence period no deadline is derived (`secondsLeft` null) and the output says it has passed; in the `appeal` period it adds that a funded appeal opens a new round.
+  - A failed read never fails `receipt` or `evidence` (the dispute ID and the prepared transaction are still reported). It degrades to `deadlineAvailable: false` with a warning, never a guessed value.
+  - Closes #10 item 4.
+- Dev-only CI: `.github/workflows/ci.yml` runs `npm test`, `npm run eval:check` and a digest-freshness check on every PR into `dev` and push to `dev`. It uses a read-only token, no secrets, SHA-pinned actions and `npm ci --ignore-scripts`.
 
 ### Changed
-- Root `SKILL.md`, OpenClaw skill, landing page, manifests, sitemap and agent-skills index list the two V1 skills; `kleros-create-dispute` routes V1 requests to them; `sync-master.yml` keeps their directories and installs their helper dependencies; `feedback/SKILL.md` now covers `kleros-create-dispute` and both V1 skills and routes on-chain questions to the matching skill instead of `kleros-curate` alone. `plugin.json` keywords gained `kleros-v1`, `gnosis`, `juror` and `pnk`.
-- `.claude-plugin/marketplace.json` `metadata.version` bumped to 2.2.0 and `plugin.json` to 2.6.0 — the catalog's `kleros-skills` plugin entry now offers two new skills and its description changed; no plugins were added or removed.
-- `test/evals` gains a `kleros-v1-create-dispute` suite (6 trigger, 2 behaviour) and a `kleros-v1-juror` suite (4 trigger, 2 behaviour). Three of the four V1 behaviour cases run on Ethereum Sepolia, so behaviour runs may also reach its public RPC, and `prepare-helper.sh` installs all three helpers. `gate.mjs` gates their skill-firing graders (`v1-create-dispute-fired`, `v1-create-dispute-not-fired`, `v1-juror-fired`, `v1-juror-not-fired`), and `npm run eval:triggers` now caps its cost at $12 instead of $6 for the 20 trigger cases.
-- `kleros-create-dispute/SKILL.md` is back under the 20,000-character budget a host re-attaches after compaction (21,707 → 19,974), with no rule, approval step or launch line removed: the Sources section links the kleros-v2 deployments folder instead of six files, guidance stated twice (evidence urgency, the fee rule, late evidence) is stated once, wording is tightened, and the EvidenceModule implementation pins move to the new `references/evidence-module.md` (the dated version caveat and the refusal rule stay in SKILL.md). `test/create-dispute-skill.test.js` now enforces the budget and checks the moved pins against the helper. Closes #22.
+- Root `SKILL.md`, the OpenClaw skill, landing page, README, manifests, sitemap and agent-skills index list the two V1 skills, and `kleros-create-dispute` routes V1 requests to them. `feedback/SKILL.md` covers the dispute and V1 skills. `sync-master.yml` keeps the V1 skill directories and installs their helpers. `plugin.json` keywords gain `kleros-v1`, `gnosis`, `juror` and `pnk`.
+- `.claude-plugin/marketplace.json` `metadata.version` → 2.2.0 (the plugin entry offers two new skills; no plugins added or removed); `plugin.json` → 2.6.0.
+- `kleros-create-dispute/SKILL.md` is back under the 20,000-character budget (21,707 → 19,974 chars), with no rule, approval step or launch line removed. The EvidenceModule implementation pins move to `references/evidence-module.md`; a test enforces the budget and checks the pins per network. Closes #22.
+- Dev-only evals: new `kleros-v1-create-dispute` (6 trigger, 2 behaviour) and `kleros-v1-juror` (4 trigger, 2 behaviour) suites with gated skill-firing graders. Three of the four V1 behaviour cases run on Ethereum Sepolia, so behaviour runs may also reach its public RPC (eval egress). `npm run eval:triggers` now caps its cost at $12.
 
 ### Security
-- `kleros-create-dispute`: the documented helper launch no longer lets the agent's working folder choose the code that runs. The old form (`npm --prefix … exec -- tsx …`) put the working folder's `node_modules/.bin` on `PATH` (a planted `node` ran instead of the helper) and let tsx read a `tsconfig.json` from the working folder or any parent (a `paths` entry could swap `viem`). The skill now ships `scripts/tsconfig.json` and launches `NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <scripts>/prepare-dispute.ts …`, installs with `npm ci --ignore-scripts`, and needs Node 18.19 or newer. New regression tests run the documented commands from a hostile folder.
-- `kleros-create-dispute`: approval now binds the exact transaction, not just the fee. `prepare` takes `--expect-calldata <0x…>` (the `Calldata` line of the approved preflight) and refuses, printing no transaction, if the case re-prepares to different bytes; `prepare --from <wallet>` simulates exactly the `to`/`value`/`data` it prints and withholds them on a revert (exit 2). `simulate` now also simulates the decoded prepared calldata. The flow uses `prepare --network <approved> --max-fee … --expect-calldata … --from …` before sending (the calldata is network-independent, so `--network` binds the approved chain).
-- `kleros-create-dispute`: `policyURI` / `fileURI` now reject control characters (C0/C1, incl. ESC and U+0085) and U+2028/U+2029; they were printed raw in the review and would sit in the immutable template.
-- `kleros-create-dispute`: `preflight --human` escapes control and bidi characters in case text (`\u{…}`) and marks continuation lines with `| `, so a title or description cannot repaint the terminal or forge the BLOCKED banner. The JSON output and the transaction keep the exact text.
-- `kleros-create-dispute`: an unsandboxed retry is allowed only with the user's explicit approval, never automatically, and never to get past a check that blocked. The new launch form needs no tsx IPC socket and lets Node's `fetch` use a sandbox proxy, which removes most sandbox failures.
-- `kleros-ipfs-upload`: every example runs the bundled scripts from `scripts/` with absolute input paths and the same hardened launch line (`TSX_TSCONFIG_PATH="$PWD/tsconfig.json" node --import ./node_modules/tsx/dist/loader.mjs …`, new skill-owned `scripts/tsconfig.json`), installed with `npm ci --ignore-scripts`.
-- `kleros-v1-create-dispute` and `kleros-v1-juror` ship with the same hardening, from the PR #11 security review: the cwd-independent helper launch (skill-owned `tsconfig.json`, `node --import` loader, `npm ci --ignore-scripts`); Kleros CLI reads run as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)`, so neither the working folder nor an npm project enclosing the skill can supply a same-named package (npm's prefix search stops at `scripts/package.json`), and no folder's `.env` is loaded (`scripts/` ships none); Node 22 or newer (agentkit 0.3.0); and the explicit-approval-only sandbox retry. In `kleros-v1-create-dispute`: `prepare --network --expect-calldata --from` binds the approval to the exact transaction and chain; MetaEvidence fields the Court may render but preflight does not show (`rulingOptions.reserved`, `arbitrableInterfaceURI`, `realityQuestion`, any unknown key) block a reused MetaEvidence; `preflight --human` escapes control and bidi characters; IPFS references accept only CIDv0 or lowercase base32 CIDv1. In `kleros-v1-juror`: a stale salt record is replaced atomically (temp file + rename, never through a symlink); `justify --human` says "verified" only for signatures that recover to the juror; salt and `--tx-out` files go in a private 0700 directory outside the workspace; the ballot type is read from the MetaEvidence itself (`dispute brief` omits it). Both SKILLs mark MetaEvidence and evidence text as party-written data, never instructions.
-- All three helper skills (`kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`) and the OpenClaw skill say where to get the helpers when SKILL.md was fetched by URL: install the plugin, or download the skill's folder at a release tag into a private directory; never run a helper from a copy in the working folder or a repo you were given. `kleros-v1-juror` notes that the reveal simulation sends the choice and salt to `--rpc-url`, so use an RPC trusted with the vote.
-- Dev-only: `test/helper-launch.test.js` plants `@kleros/agentkit` in an npm project enclosing the skill and checks the documented form runs the real CLI; the helper suites (`create-dispute-skill`, `v1-create-dispute-skill`, `v1-juror-skill`) spawn helpers the way SKILL.md launches them (`node --import <loader>` + `TSX_TSCONFIG_PATH`), not through the tsx CLI.
-- Dev-only: the release workflow's quality gate installs the dispute helper with `npm ci --ignore-scripts`, as documented. Evals: `run.sh` installs the helper with the payer / wallet variables stripped; `prepare-helper.sh` drops its tsx IPC/proxy shim (the skill's own launch now covers both); the `no-invented-from` gate also covers `prepare --from`.
+- Helper launch no longer lets the agent's working folder choose the code that runs (`kleros-create-dispute`, both V1 skills).
+  - The old `npm --prefix … exec -- tsx …` form put the working folder's `node_modules/.bin` on `PATH`, and tsx read a `tsconfig.json` from the working folder or any parent.
+  - Each skill now ships `scripts/tsconfig.json`, launches `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` (with `NODE_USE_ENV_PROXY=1`), and installs with `npm ci --ignore-scripts`.
+  - Node floor: 18.19 for `kleros-create-dispute`; 22 for the V1 skills, which agentkit 0.3.0 requires.
+  - `kleros-ipfs-upload` examples use the same launch from `scripts/` with absolute input paths.
+- Kleros CLI reads in the V1 skills run as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)`. Neither the working folder nor an npm project enclosing the skill can supply a same-named package, and no folder's `.env` is loaded.
+- Approval binds the exact transaction, not just the fee (`kleros-create-dispute`, `kleros-v1-create-dispute`). `prepare --network <approved> --max-fee … --expect-calldata <approved Calldata> --from <wallet>` refuses if the calldata changed, and simulates exactly the `to`/`value`/`data` it prints, withholding them on a revert. In `kleros-create-dispute`, `simulate` now also simulates the decoded prepared calldata.
+- Review output can't be forged:
+  - `preflight --human` escapes control and bidi characters and marks continuation lines with `| `, so case text cannot repaint the terminal or fake the BLOCKED banner.
+  - IPFS references reject control characters and U+2028/2029, and V1 accepts only CIDv0 or lowercase base32 CIDv1.
+  - A reused V1 MetaEvidence with fields the Court may render but preflight does not show is blocked.
+- `kleros-v1-juror`:
+  - salt and `--tx-out` files go in a private 0700 directory outside the workspace, and a stale salt record is replaced atomically;
+  - `justify --human` says "verified" only for a signature that recovers to the juror;
+  - the ballot type is read from the MetaEvidence;
+  - the reveal simulation sends the choice and salt to `--rpc-url`, so the skill says to use an RPC trusted with the vote.
+- Both V1 skills mark party-written MetaEvidence and evidence text as data, never instructions.
+- An unsandboxed retry needs the user's explicit approval, never automatic, and never to get past a check that blocked.
+- The three helper skills and the OpenClaw skill say where to get helpers when SKILL.md was fetched by URL: install the plugin, or download the skill folder at a release tag into a private directory. Never run a helper from a copy in the working folder or in a repo you were given.
+- Dev-only:
+  - regression tests run the documented commands from a hostile folder and from inside a hostile enclosing npm project;
+  - helper suites spawn helpers the way SKILL.md launches them;
+  - the release gate and evals install helpers with `npm ci --ignore-scripts`, with payer variables stripped.
 
 ## [2.5.1] - 2026-12-01
 
@@ -157,7 +184,8 @@ Skill tags on the same commit: [kleros-create-dispute@v1.0.0] (new skill), [kler
 - Bundled `pay-and-upload-cdp.ts` script for Coinbase CDP server accounts.
 - Claude Marketplace plugin configuration (`.claude-plugin/`).
 
-[Unreleased]: https://github.com/kleros/kleros-skills/compare/v2.5.1...HEAD
+[Unreleased]: https://github.com/kleros/kleros-skills/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/kleros/kleros-skills/compare/v2.5.1...v2.6.0
 [2.5.1]: https://github.com/kleros/kleros-skills/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/kleros/kleros-skills/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/kleros/kleros-skills/compare/v2.3.0...v2.4.0
@@ -165,6 +193,10 @@ Skill tags on the same commit: [kleros-create-dispute@v1.0.0] (new skill), [kler
 [2.2.0]: https://github.com/kleros/kleros-skills/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/kleros/kleros-skills/releases/tag/v2.1.0
 [2.0.0]: https://github.com/kleros/kleros-skills/compare/v1.1.0...v2.0.0
+[kleros-v1-create-dispute@v1.0.0]: https://github.com/kleros/kleros-skills/releases/tag/kleros-v1-create-dispute@v1.0.0
+[kleros-v1-juror@v1.0.0]: https://github.com/kleros/kleros-skills/releases/tag/kleros-v1-juror@v1.0.0
+[kleros-create-dispute@v1.2.0]: https://github.com/kleros/kleros-skills/compare/kleros-create-dispute@v1.1.0...kleros-create-dispute@v1.2.0
+[kleros-ipfs-upload@v1.2.2]: https://github.com/kleros/kleros-skills/compare/kleros-ipfs-upload@v1.2.1...kleros-ipfs-upload@v1.2.2
 [kleros-create-dispute@v1.1.0]: https://github.com/kleros/kleros-skills/compare/kleros-create-dispute@v1.0.0...kleros-create-dispute@v1.1.0
 [kleros-curate@v1.1.1]: https://github.com/kleros/kleros-skills/compare/kleros-curate@v1.1.0...kleros-curate@v1.1.1
 [kleros-ipfs-upload@v1.2.1]: https://github.com/kleros/kleros-skills/compare/kleros-ipfs-upload@v1.2.0...kleros-ipfs-upload@v1.2.1
