@@ -23,7 +23,8 @@ whatever was committed.
 
 - `new-salt` writes 32 random bytes as `0x`-hex, mode 0600, and refuses to overwrite a
   file (it may hold an unrevealed commit). It never prints the salt.
-- `commit` prints only the commit hash. It records the dispute and round it was
+- `commit` prints the commit hash and, for the juror's own review, the choice; never
+  the salt. It records the dispute and round it was
   prepared for in `FILE.commit.json` next to the salt file (mode 0600; a tagged hash
   identifies the salt, no salt or choice is stored) and refuses that salt file for any
   other dispute, round or network. A file replaced by a new salt at the same path is
@@ -39,10 +40,20 @@ whatever was committed.
   transaction itself will; `commit`'s does not.
 - The helper warns when the salt file is readable or writable by group or others.
 
+## Where to keep the files
+
+Salt files, their `FILE.commit.json` records and `--tx-out` files go in a private
+directory outside the workspace, so they are never committed, pushed or shared with
+the project: for example `${XDG_STATE_HOME:-$HOME/.local/state}/kleros-v1-juror/`,
+created with `mkdir -p -m 700`. Use a new file name per dispute and round
+(`<network>-<dispute>-r<round>.salt`).
+
 ## Rules for both schemes
 
-- Never log, print, prompt with, or send the salt or the unrevealed choice anywhere
-  except the reveal transaction.
+- The salt goes nowhere but its file and the reveal transaction: never log, print,
+  prompt with or send it. The unrevealed choice stays within the juror's own session
+  and approval: never in shared memory, public posts or logs others read, before the
+  reveal.
 - **One fresh salt per dispute and round; never reuse or copy a salt file.** A reveal
   publishes the salt in the `castVote` calldata. Any other commit made with the same
   salt then falls to a brute force over the dispute's few choices, before its own
@@ -51,4 +62,6 @@ whatever was committed.
   choice and salt.
 - A new round (appeal) gets new vote IDs and a new salt (`new-salt` again). The
   derived scheme gets this automatically, because the dispute ID and round are hashed
-  in.
+  in. It does **not** hash the chain: the same dispute ID and round on Gnosis and on
+  Ethereum Sepolia give the same salt, so a rehearsal reveal can expose a real commit.
+  Prefer `new-salt`.

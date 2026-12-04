@@ -53,6 +53,8 @@ strictly:
 - `rulingOptions.type` is `"single-select"`; `titles` has 2 to 32 non-empty titles,
   unique after Unicode NFKC, invisible-character removal and case folding;
   `descriptions` has exactly one non-empty description per title, in the same order.
+  The V1 Court shows jurors the titles but not these descriptions, so also state what
+  each option means in `question` or `description`.
 - `category` and `fileTypeExtension`, if present, are non-empty strings; `fileURI`,
   if present, is `/ipfs/<CID>[/<path>]` (no `ipfs://`, whitespace, `?`, `#`, `%`,
   `\`, `.` or `..` segments); `aliases` keys are lowercase `0x` addresses.

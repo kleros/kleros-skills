@@ -10,7 +10,8 @@ them if it stalls. Jurors are drawn only in KlerosLiquid's drawing phase, and th
 evidence period cannot end before every seat is drawn. The staking phase must last
 `minStakingTime` counted from the **last phase change**, not from your dispute, then the
 random number must be ready: on Gnosis that can add up to about an hour, on Ethereum
-Sepolia a few minutes. `preflight` prints the current phase;
+Sepolia a few minutes. Periods can also end before their deadline (every seat committed
+or voted), so poll rather than wait for a deadline. `preflight` prints the current phase;
 `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain gnosis)` prints a court's period
 lengths.
 
@@ -20,7 +21,8 @@ When the ruling is final, anyone may call KlerosLiquid's `executeRuling(disputeI
 in the execution period; it calls `rule()` on the proxy, which stores the ruling in
 `disputes(<evidence group>)`. If exactly one ruling was fully funded in the last
 appeal round, the proxy stores **that** ruling instead (the other side did not pay
-to appeal), so read the proxy's stored ruling, not only `currentRuling`. Ruling `0`
+to appeal), so read the proxy's stored ruling, not only `currentRuling` (which
+`dispute brief` shows). Ruling `0`
 is refuse to arbitrate, and a tie also rules 0. The proxy only records the outcome;
 it enforces nothing.
 

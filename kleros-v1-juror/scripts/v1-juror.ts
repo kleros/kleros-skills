@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1163,7 +1163,7 @@ async function stake(cli: Cli): Promise<Output> {
       drawableInCourts: chain.map((one) => one.id),
       lockedPerSeat: chain.map((one) => ({ courtId: one.id, amount: tok(network, lockedPerSeat(one.minStake, one.alpha)) })),
       note: parents.length === 0
-        ? `Court ${courtId} is the root court.`
+        ? `Court ${courtId} is the root court: you can be drawn in its disputes, and a seat locks ${showTok(network, lockedPerSeat(chain[0].minStake, chain[0].alpha))}.`
         : `A stake in court ${courtId} also counts in ${parents.map((one) => `court ${one.id}`).join(" and ")}: you can be drawn in disputes of each, and a seat locks the DISPUTE court's amount (${chain.map((one) => `${one.id}: ${showTok(network, lockedPerSeat(one.minStake, one.alpha))}`).join(", ")}).`,
     },
     simulation,
@@ -1378,10 +1378,26 @@ export function checkSaltBinding(binding: SaltBinding | null, salt: bigint, chai
   throw new CliError(`salt file ${JSON.stringify(file)} was already used for a commit on ${binding.network ?? `chain ${binding.chainId}`} dispute ${binding.disputeId} round ${binding.round} (${saltBindingPath(file)}). Use one fresh salt per dispute and round: once a reveal makes a salt public, every other commit made with it can be brute-forced over the few choices. Create a new one with new-salt.`, "input");
 }
 
+/// A new sidecar is created with O_EXCL ("wx": never follows or overwrites an existing
+/// path). A stale one is replaced atomically: written to a fresh temp file in the
+/// same directory, then renamed over the old path, so a symlink planted there is
+/// replaced, never followed.
 async function writeSaltBinding(file: string, replace: boolean, binding: SaltBinding) {
   const target = saltBindingPath(file);
+  const text = `${JSON.stringify({ kind: "kleros-v1-juror-salt-binding", ...binding, note: "Written by commit. Holds no salt and no choice. Keep it next to the salt file." }, null, 2)}\n`;
   try {
-    await writeFile(target, `${JSON.stringify({ kind: "kleros-v1-juror-salt-binding", ...binding, note: "Written by commit. Holds no salt and no choice. Keep it next to the salt file." }, null, 2)}\n`, { mode: 0o600, flag: replace ? "w" : "wx" });
+    if (!replace) {
+      await writeFile(target, text, { mode: 0o600, flag: "wx" });
+    } else {
+      const temp = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      await writeFile(temp, text, { mode: 0o600, flag: "wx" });
+      try {
+        await rename(temp, target);
+      } catch (error) {
+        await unlink(temp).catch(() => {});
+        throw error;
+      }
+    }
   } catch (error) {
     const code = (error as { code?: string }).code;
     throw new CliError(`cannot write the salt binding ${JSON.stringify(target)}${code ? `: ${code}` : ""}; nothing to sign was printed. Make the salt file's directory writable and re-run commit.`, "input", { cause: error });
@@ -2092,8 +2108,9 @@ export function formatHuman(output: Output): string {
             "1. Justification (→ --signature):", o.signing.message,
             "2. Registration of the juror's own address as its justification signer (→ --registration-signature):", o.signing.registration.message);
         }
-        if (o.signature) lines.push("", `Signature: recovers to ${o.signature.recovered} — verified`);
-        if (o.registrationSignature) lines.push(`Registration signature: recovers to ${o.registrationSignature.recovered} — verified`);
+        const sig = (s: { recovered?: string | null; matches?: boolean }) => `recovers to ${s.recovered ?? "(nothing)"} — ${s.matches ? "verified" : "DOES NOT MATCH the juror address"}`;
+        if (o.signature) lines.push("", `Signature: ${sig(o.signature)}`);
+        if (o.registrationSignature) lines.push(`Registration signature: ${sig(o.registrationSignature)}`);
         if (o.writtenTo) lines.push(`Request body written to ${o.writtenTo}`, `POST: ${o.curl}`);
         lines.push(`READ BACK: GET ${o.readBack}`);
       }

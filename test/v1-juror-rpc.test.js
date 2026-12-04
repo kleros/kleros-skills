@@ -656,6 +656,9 @@ describe("kleros-v1-juror on-chain behaviour (stubbed RPC)", { skip: skipReason,
     const sim = chain.requests.find((r) => r.method === "eth_call" && r.params[0].data === output.transaction.data);
     assert.equal(getAddress(sim.params[0].from), JUROR);
     assert.deepEqual(sent(chain), []);
+    // F33: a stake in the root court still states the per-seat lock.
+    const root = expectJson(await cli(["stake", "--court", "0", "--amount", "1200", "--address", JUROR, "--rpc-url", rpcFor(v1Chain(GNOSIS, { balances: { [JUROR]: 1_500n * E18 } }))]), 0);
+    assert.match(root.exposure.note, /^Court 0 is the root court: .*a seat locks 1200 /);
   });
 
   it("stake: the PHASE TRAP blocks outside the staking phase unless --allow-queued", async () => {
@@ -1094,6 +1097,11 @@ describe("kleros-v1-juror on-chain behaviour (stubbed RPC)", { skip: skipReason,
       assert.equal(output.signing, null);
       assert.equal(output.request, null);
       assert.ok(!fs.existsSync(out), "nothing written when blocked");
+      // F25: --human never calls a signature that does not recover to the juror "verified".
+      const human = await cli(["justify", "--dispute", "7", "--text-file", text, "--address", signer.address, "--rpc-url", rpcFor(justifyChain(signer.address)), "--signature", signature, "--registration-signature", registration, "--human"]);
+      assert.equal(human.code, 2, human.out);
+      assert.doesNotMatch(human.stdout, new RegExp(`${flag === "--signature" ? "^Signature" : "^Registration signature"}: recovers to .* — verified`, "m"));
+      assert.match(human.stdout, /recovers to 0x[0-9a-fA-F]{40} — DOES NOT MATCH the juror address/);
     }
   });
 
@@ -1496,6 +1504,22 @@ describe("kleros-v1-juror on-chain behaviour (stubbed RPC)", { skip: skipReason,
     output = expectJson(await cli(args(9, two)), 0);
     assert.equal(output.saltBinding.status, "created");
     assert.equal(JSON.parse(fs.readFileSync(`${file}.commit.json`, "utf8")).disputeId, "9");
+    // A stale binding is replaced atomically: a symlink planted at the sidecar path is
+    // replaced by a regular file, never followed (F21).
+    const victim = tmp("victim.json");
+    fs.writeFileSync(victim, fs.readFileSync(`${file}.commit.json`, "utf8"));
+    const victimBefore = fs.readFileSync(victim, "utf8");
+    fs.rmSync(`${file}.commit.json`);
+    fs.symlinkSync(victim, `${file}.commit.json`);
+    fs.rmSync(file);
+    fs.writeFileSync(file, `0x${fresh().toString(16).padStart(64, "0")}\n`, { mode: 0o600 });
+    output = expectJson(await cli(args(7, two)), 0);
+    assert.equal(output.saltBinding.status, "created");
+    assert.equal(fs.readFileSync(victim, "utf8"), victimBefore, "the symlink target is untouched");
+    assert.ok(!fs.lstatSync(`${file}.commit.json`).isSymbolicLink(), "the sidecar is now a regular file");
+    assert.equal(fs.statSync(`${file}.commit.json`).mode & 0o777, 0o600);
+    assert.equal(JSON.parse(fs.readFileSync(`${file}.commit.json`, "utf8")).disputeId, "7");
+    assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((name) => name.endsWith(".tmp")), [], "no temp file left behind");
     // A binding this helper did not write is not guessed at.
     const odd = tmp("odd-salt.txt");
     fs.writeFileSync(odd, `0x${fresh().toString(16).padStart(64, "0")}\n`, { mode: 0o600 });

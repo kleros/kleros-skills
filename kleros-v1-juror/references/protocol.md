@@ -2,7 +2,7 @@
 
 Reference; nothing here is a step. Court values (minimum stake, alpha, periods) change
 through governance: read them live with `(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 court get <id> --chain
-gnosis)`, or from `stake`'s preview on either network.
+gnosis)`.
 
 ## Phases and drawing
 
@@ -10,6 +10,20 @@ gnosis)`, or from `stake`'s preview on either network.
 `minStakingTime` (governance-set; `stake` and `status` print the live phase note), counted from the last phase
 change. Drawing happens in the drawing phase, when someone (normally a keeper bot) calls
 the permissionless `drawJurors(disputeID, iterations)`.
+
+## Periods end early
+
+`passPeriod` may move a dispute on before the nominal deadline: the commit period as
+soon as every seat committed, the vote period as soon as every seat voted, and an
+appeal round's evidence period once drawing completes. Poll `seats` well inside the
+shortest period instead of sleeping until a deadline.
+
+## Rounds
+
+`castCommit` and `castVote` carry no round: they act on the dispute's current round.
+A transaction mined after an appeal opened a new round lands there, where your old
+vote IDs may mean other seats or none. Send promptly, and replace (same nonce, higher
+fee) a transaction that is stuck across a period change.
 
 ## Locks
 
