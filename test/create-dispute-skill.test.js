@@ -101,6 +101,23 @@ describe("kleros-create-dispute", () => {
     assert.match(skill, /never write a refuse or invalid answer of your own/i, "SKILL.md must state the rule");
   });
 
+  it("stays within the 5,000-token budget a host re-attaches after compaction", () => {
+    assert.ok(skill.length <= 20_000, `SKILL.md is ${skill.length} chars; keep it at or under 20,000 (about 5,000 tokens)`);
+  });
+
+  it("keeps the EvidenceModule implementation pins in references/evidence-module.md, matching the helper", () => {
+    const reference = fs.readFileSync(path.join(skillDir, "references", "evidence-module.md"), "utf8");
+    assert.match(skill, /\(references\/evidence-module\.md\)/);
+    const pins = [...helper.matchAll(/evidenceModuleImplementation: "(0x[0-9a-fA-F]{40})"/g)].map((m) => m[1]);
+    assert.equal(pins.length, NETWORKS.length);
+    // Same order as the helper's NETWORKS table (Arbitrum One, then Arbitrum Sepolia): each
+    // implementation must sit in its own proxy's row.
+    NETWORKS.forEach((network, i) => {
+      const row = `\`${network.evidenceModule}\` | \`${pins[i]}\``;
+      assert.ok(reference.includes(row), `references/evidence-module.md is missing the row ${row}`);
+    });
+  });
+
   it("tells the reviewer the preflight ballot is the juror ballot", () => {
     assert.match(skill, /preflight ballot is what jurors will see/i, "SKILL.md must tell the reviewer what they are reviewing");
   });
