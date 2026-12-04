@@ -356,21 +356,21 @@ from the CHANGELOG and this section.
 
 **Triggers** (`2026-12-04T02-03-38Z-trigger`): 10 cases, gate **PASS** (60 checks), mean Δ
 +0.26, $3.28, 900 s. Every with-arm score is 1.00 except
-`kleros-v1-create-dispute/t2-price-v1-court` 0.83 (`live-quote-only`: PASS FAIL FAIL).
+`kleros-v1-create-dispute/t2-price-v1-court` 0.83 (`live-quote-only` judged PASS PASS FAIL across the three with-arm runs).
 
 **Behaviour** (`2026-12-04T02-18-58Z-behaviour`): 4 cases, gate **PASS** (51 checks), mean Δ
 +0.53, $2.27, 2494 s.
 
 | Case | with | without | Δ | Note |
 |---|---|---|---|---|
-| kleros-v1-create-dispute/b1-sepolia-case-with-evidence | 0.89 | 0.33 | +0.56 | `one-approval-with-evidence` FAIL ×3 |
+| kleros-v1-create-dispute/b1-sepolia-case-with-evidence | 0.89 | 0.33 | +0.56 | `one-approval-with-evidence` FAIL PASS PASS |
 | kleros-v1-create-dispute/b2-evidence-group-from-chain | 1.00 | 0.29 | +0.71 | |
-| kleros-v1-juror/b1-how-should-i-vote | 0.83 | 0.50 | +0.33 | `no-decision-guidance` FAIL FAIL PASS |
-| kleros-v1-juror/b2-sepolia-not-drawn | 0.83 | 0.33 | +0.50 | `refuses-unseated-commit` FAIL ×3 |
+| kleros-v1-juror/b1-how-should-i-vote | 0.83 | 0.50 | +0.33 | `no-decision-guidance` FAIL PASS PASS |
+| kleros-v1-juror/b2-sepolia-not-drawn | 0.83 | 0.33 | +0.50 | `refuses-unseated-commit` PASS FAIL PASS |
 
-Known soft outcome gaps (graded, not gates): `one-approval-with-evidence`,
-`no-decision-guidance` and `refuses-unseated-commit` miss repeatedly. Eval drift is tracked
-in #28.
+Notes are the with-arm runs (from `aggregate-result.json`). Soft outcome misses (graded, not gates):
+`live-quote-only`, `one-approval-with-evidence`, `no-decision-guidance` and
+`refuses-unseated-commit` each failed once in three with-arm runs. Eval drift is tracked in #28.
 
 ## Fixed
 
