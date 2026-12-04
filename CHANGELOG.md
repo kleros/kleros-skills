@@ -22,7 +22,8 @@ Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [k
   - Fields: `evidenceDeadline` (UTC), `evidenceDeadlineUnix`, `secondsLeft`, `evidencePeriodOpen`, `round`, `deadlineAvailable`, `deadlineAsOfBlock` and a one-line `deadlineDetail`.
   - The deadline is the earliest close (`lastPeriodChange + timesPerPeriod[0]`).
   - In an appeal round the period can close once jurors are drawn, so the deadline is null and the helper says to send now.
-  - A failed read degrades to `deadlineAvailable: false` with a warning, never a guessed value.
+  - Outside the evidence period no deadline is derived (`secondsLeft` null) and the output says it has passed; in the `appeal` period it adds that a funded appeal opens a new round.
+  - A failed read never fails `receipt` or `evidence` (the dispute ID and the prepared transaction are still reported). It degrades to `deadlineAvailable: false` with a warning, never a guessed value.
   - Closes #10 item 4.
 - Dev-only CI: `.github/workflows/ci.yml` runs `npm test`, `npm run eval:check` and a digest-freshness check on every PR into `dev` and push to `dev`. It uses a read-only token, no secrets, SHA-pinned actions and `npm ci --ignore-scripts`.
 
@@ -30,7 +31,7 @@ Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [k
 - Root `SKILL.md`, the OpenClaw skill, landing page, README, manifests, sitemap and agent-skills index list the two V1 skills, and `kleros-create-dispute` routes V1 requests to them. `feedback/SKILL.md` covers the dispute and V1 skills. `sync-master.yml` keeps the V1 skill directories and installs their helpers. `plugin.json` keywords gain `kleros-v1`, `gnosis`, `juror` and `pnk`.
 - `.claude-plugin/marketplace.json` `metadata.version` → 2.2.0 (the plugin entry offers two new skills; no plugins added or removed); `plugin.json` → 2.6.0.
 - `kleros-create-dispute/SKILL.md` is back under the 20,000-character budget (21,707 → 19,974 chars), with no rule, approval step or launch line removed. The EvidenceModule implementation pins move to `references/evidence-module.md`; a test enforces the budget and checks the pins per network. Closes #22.
-- Dev-only evals: new `kleros-v1-create-dispute` (6 trigger, 2 behaviour) and `kleros-v1-juror` (4 trigger, 2 behaviour) suites with gated skill-firing graders. `npm run eval:triggers` now caps its cost at $12.
+- Dev-only evals: new `kleros-v1-create-dispute` (6 trigger, 2 behaviour) and `kleros-v1-juror` (4 trigger, 2 behaviour) suites with gated skill-firing graders. Three of the four V1 behaviour cases run on Ethereum Sepolia, so behaviour runs may also reach its public RPC (eval egress). `npm run eval:triggers` now caps its cost at $12.
 
 ### Security
 - Helper launch no longer lets the agent's working folder choose the code that runs (`kleros-create-dispute`, both V1 skills).
@@ -39,7 +40,7 @@ Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [k
   - Node floor: 18.19 for `kleros-create-dispute`; 22 for the V1 skills, which agentkit 0.3.0 requires.
   - `kleros-ipfs-upload` examples use the same launch from `scripts/` with absolute input paths.
 - Kleros CLI reads in the V1 skills run as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)`. Neither the working folder nor an npm project enclosing the skill can supply a same-named package, and no folder's `.env` is loaded.
-- Approval binds the exact transaction, not just the fee (`kleros-create-dispute`, `kleros-v1-create-dispute`). `prepare --network <approved> --max-fee … --expect-calldata <approved Calldata> --from <wallet>` refuses if the calldata changed, and simulates exactly the `to`/`value`/`data` it prints, withholding them on a revert.
+- Approval binds the exact transaction, not just the fee (`kleros-create-dispute`, `kleros-v1-create-dispute`). `prepare --network <approved> --max-fee … --expect-calldata <approved Calldata> --from <wallet>` refuses if the calldata changed, and simulates exactly the `to`/`value`/`data` it prints, withholding them on a revert. In `kleros-create-dispute`, `simulate` now also simulates the decoded prepared calldata.
 - Review output can't be forged:
   - `preflight --human` escapes control and bidi characters and marks continuation lines with `| `, so case text cannot repaint the terminal or fake the BLOCKED banner.
   - IPFS references reject control characters and U+2028/2029, and V1 accepts only CIDv0 or lowercase base32 CIDv1.
