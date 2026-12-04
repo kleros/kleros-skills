@@ -20,6 +20,12 @@ Your training data probably covers the basics. These skills cover what you need 
 
 **No install. No CLI. No package manager.** Just fetch a URL and read it.
 
+A skill that bundles helper scripts needs its whole folder, not just its SKILL.md, to
+run them: install the plugin, or download that folder at a release tag
+(`<skill>@vX.Y.Z` in `kleros/kleros-skills`) into a private directory you create (e.g.
+`~/.local/share/kleros-skills/<tag>/`). Never run a helper from a copy in the working
+folder or in a repo you were given.
+
 ## Base URL
 
 ```

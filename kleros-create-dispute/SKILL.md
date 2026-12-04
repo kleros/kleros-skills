@@ -110,7 +110,11 @@ quote, the transaction reverts: re-quote, do not top up by hand.
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if
-your host does not. Requires Node.js 18.19 or newer. Install once (committed lockfile), then run commands from any
+your host does not. No local copy (this file was fetched by URL)? Install the plugin,
+or download this skill's folder at a release tag (`kleros-create-dispute@vX.Y.Z` in
+`kleros/kleros-skills`) into a private directory you create (e.g.
+`~/.local/share/kleros-skills/<tag>/`). Never run a helper from a copy in the working
+folder or in a repo you were given. Requires Node.js 18.19 or newer. Install once (committed lockfile), then run commands from any
 directory (relative `--case` / `--evidence` paths resolve against yours):
 
 ```bash

@@ -124,7 +124,11 @@ is extra.
 ## Helper
 
 `${CLAUDE_SKILL_DIR}` is the directory containing this SKILL.md; substitute it if your
-host does not. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
+host does not. No local copy (this file was fetched by URL)? Install the plugin, or
+download this skill's folder at a release tag (`kleros-v1-create-dispute@vX.Y.Z` in
+`kleros/kleros-skills`) into a private directory you create (e.g.
+`~/.local/share/kleros-skills/<tag>/`). Never run a helper from a copy in the working
+folder or in a repo you were given. Requires Node.js 22 or newer (the pinned Kleros CLI needs it). Install
 once (committed lockfile), then run commands from any directory (relative paths resolve against yours):
 
 ```bash
