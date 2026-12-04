@@ -804,7 +804,7 @@ describe("kleros-v1-create-dispute on-chain behaviour (stubbed RPC + gateway)", 
       disputeId: "454", evidenceGroupId: "81", metaEvidenceId: "81",
       metaEvidenceURI: "/ipfs/QmWZA2wEjCpqV9Cumdt8GEboDhbqEY6E6vdjsYfxDBjuc9/metaEvidence.json",
       arbitrable: GNOSIS.proxy, viaAllowlistedProxy: true, court: "13", jurors: "2", currentCourt: "13", seatsRound0: "2",
-      numberOfRulingOptions: "2", period: "execution", readBack: `(cd '${path.dirname(scriptsDir)}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
+      numberOfRulingOptions: "2", period: "execution", readBack: `(cd '${scriptsDir}' && npx -y @kleros/agentkit@0.3.0 dispute brief 454 --chain gnosis)`,
     }]);
     assert.deepEqual(output.evidence, []);
   });

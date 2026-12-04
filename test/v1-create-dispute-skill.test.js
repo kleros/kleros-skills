@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { spawn } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 
 const skillDir = path.join(__dirname, "..", "kleros-v1-create-dispute");
 const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
@@ -94,8 +95,8 @@ describe("kleros-v1-create-dispute", () => {
     assert.ok(skill.includes(`${CMD} validate  --network NET [--case CASE] [--metaevidence FILE] [--evidence FILE]`));
     assert.ok(skill.includes(`${CMD} evidence  --evidence-uri /ipfs/CID --rpc-url RPC (--dispute ID | --creation-tx 0x...)`));
     assert.ok(skill.includes(`${CMD} receipt   --tx 0x... --rpc-url RPC [--dispute ID]`));
-    assert.ok(skill.includes('`(cd "${CLAUDE_SKILL_DIR}" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`'), "pinned read-back command, run from the skill folder");
-    for (const line of skill.split("\n").filter((l) => l.includes("@kleros/agentkit@"))) assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@|`@kleros\/agentkit`/, `agentkit not run from the skill folder: ${line}`);
+    assert.ok(skill.includes('`(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 dispute brief <id> --chain gnosis)`'), "pinned read-back command, run from the skill's scripts/ folder");
+    for (const line of skill.split("\n").filter((l) => l.includes("@kleros/agentkit@"))) assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}\/scripts" && npx -y @kleros\/agentkit@|`@kleros\/agentkit`/, `agentkit not run from the skill's scripts/ folder: ${line}`);
     assert.doesNotMatch(`${skill}\n${helper}`, /`kleros dispute brief/, "the read-back is always the pinned npx form");
   });
 
@@ -186,14 +187,15 @@ describe("kleros-v1-create-dispute", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Helper behaviour (offline). Spawns the real CLI through the scripts' own tsx.
+// Helper behaviour (offline). Spawns the real CLI the way SKILL.md launches it.
 // ---------------------------------------------------------------------------
 const scriptsDir = path.join(skillDir, "scripts");
 const script = path.join(scriptsDir, "prepare-v1-dispute.ts");
-const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
+// Launched like production (SKILL.md): node + the scripts' tsx loader + the skill-owned tsconfig.
+const tsxLoader = path.join(scriptsDir, "node_modules", "tsx", "dist", "loader.mjs");
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
 const fixtures = path.join(__dirname, "fixtures", "kleros-v1-create-dispute");
-const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
+const haveDeps = fs.existsSync(tsxLoader) && fs.existsSync(tsxApi);
 const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-v1-create-dispute/scripts";
 if (!haveDeps && process.env.CI) {
   throw new Error("CI is set but kleros-v1-create-dispute/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts` before `npm test`");
@@ -201,7 +203,7 @@ if (!haveDeps && process.env.CI) {
 
 function run(...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(tsxBin, [script, ...args], { env: { ...process.env, DEBUG: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--import", pathToFileURL(tsxLoader).href, script, ...args], { env: { ...process.env, DEBUG: "", TSX_TSCONFIG_PATH: path.join(scriptsDir, "tsconfig.json") }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });

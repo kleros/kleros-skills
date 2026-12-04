@@ -11,6 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 const os = require("node:os");
 
 const skillDir = path.join(__dirname, "..", "kleros-create-dispute");
@@ -120,14 +121,15 @@ describe("kleros-create-dispute", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Helper behaviour (offline). Spawns the real CLI through the scripts' own tsx.
+// Helper behaviour (offline). Spawns the real CLI the way SKILL.md launches it.
 // ---------------------------------------------------------------------------
 const scriptsDir = path.join(skillDir, "scripts");
 const script = path.join(scriptsDir, "prepare-dispute.ts");
-const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
+// Launched like production (SKILL.md): node + the scripts' tsx loader + the skill-owned tsconfig.
+const tsxLoader = path.join(scriptsDir, "node_modules", "tsx", "dist", "loader.mjs");
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
 const fixtures = path.join(__dirname, "fixtures", "create-dispute");
-const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
+const haveDeps = fs.existsSync(tsxLoader) && fs.existsSync(tsxApi);
 const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts` in kleros-create-dispute/scripts";
 // CI must run this suite, never skip it: a silent skip would ship untested
 // transaction-building code. sync-master.yml installs the deps before npm test.
@@ -139,7 +141,7 @@ if (!haveDeps && process.env.CI) {
 // tsx + viem start-up; run serially the file alone took ~55 s).
 function run(...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(tsxBin, [script, ...args], { env: { ...process.env, DEBUG: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--import", pathToFileURL(tsxLoader).href, script, ...args], { env: { ...process.env, DEBUG: "", TSX_TSCONFIG_PATH: path.join(scriptsDir, "tsconfig.json") }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });

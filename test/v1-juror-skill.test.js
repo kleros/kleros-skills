@@ -14,6 +14,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
 
 const skillDir = path.join(__dirname, "..", "kleros-v1-juror");
 const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
@@ -87,7 +88,7 @@ describe("kleros-v1-juror SKILL.md", () => {
     assert.ok(skill.includes('npm ci --ignore-scripts --prefix "${CLAUDE_SKILL_DIR}/scripts"'));
     assert.doesNotMatch(skill, /npm\s+(?:--prefix\s+\S+\s+)?exec\s+--|exec -- tsx/, "npm exec puts the working folder's node_modules/.bin on PATH");
     for (const line of [skill, ...Object.values(references)].join("\n").split("\n").filter((l) => l.includes("npx -y @kleros/agentkit@"))) {
-      assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}" && npx -y @kleros\/agentkit@/, `agentkit not run from the skill folder: ${line}`);
+      assert.match(line, /\(cd "\$\{CLAUDE_SKILL_DIR\}\/scripts" && npx -y @kleros\/agentkit@/, `agentkit not run from the skill's scripts/ folder: ${line}`);
     }
     assert.doesNotMatch(skill, /npx tsx\s+["$\w]/, "npx outside scripts/ installs an unpinned tsx@latest");
   });
@@ -240,16 +241,17 @@ describe("kleros-v1-juror eval graders", () => {
 // ---------------------------------------------------------------------------
 const scriptsDir = path.join(skillDir, "scripts");
 const script = path.join(scriptsDir, "v1-juror.ts");
-const tsxBin = path.join(scriptsDir, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
+// Launched like production (SKILL.md): node + the scripts' tsx loader + the skill-owned tsconfig.
+const tsxLoader = path.join(scriptsDir, "node_modules", "tsx", "dist", "loader.mjs");
 const tsxApi = path.join(scriptsDir, "node_modules", "tsx", "dist", "esm", "api", "index.cjs");
-const haveDeps = fs.existsSync(tsxBin) && fs.existsSync(tsxApi);
+const haveDeps = fs.existsSync(tsxLoader) && fs.existsSync(tsxApi);
 const skipReason = haveDeps ? false : "helper deps missing: run `npm ci --ignore-scripts --prefix kleros-v1-juror/scripts`";
 if (!haveDeps && process.env.CI) {
   throw new Error("CI is set but kleros-v1-juror/scripts deps are missing: run `npm ci --ignore-scripts --prefix kleros-v1-juror/scripts` before `npm test`");
 }
 function run(...args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(tsxBin, [script, ...args], { env: { ...process.env, DEBUG: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--import", pathToFileURL(tsxLoader).href, script, ...args], { env: { ...process.env, DEBUG: "", TSX_TSCONFIG_PATH: path.join(scriptsDir, "tsconfig.json") }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
