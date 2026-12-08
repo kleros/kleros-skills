@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/`, `kleros-create-dispute/`, `kleros-v1-create-dispute/` and `kleros-v1-juror/` `scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. V1 skills run agentkit only as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)` (cwd or ancestor-project npx package resolution + agentkit cwd `.env` load = hijack; `scripts/` has its own `package.json`, so npm stops there); Node ≥22. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs.
+Scripts in `kleros-ipfs-upload/`, `kleros-create-dispute/`, `kleros-v1-create-dispute/` and `kleros-v1-juror/` `scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. V1 skills run agentkit only as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)` (cwd or ancestor-project npx package resolution + agentkit cwd `.env` load = hijack; `scripts/` has its own `package.json`, so npm stops there); Node ≥22. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs. The hardened forms also bind commands the helpers *print* (receipt / next-step hints); after a launch change, grep `scripts/*.ts` and every doc (this file included) for the old form.
 
 ## Claude Code setup
 
@@ -49,12 +49,12 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 | `master` | Derived clean tree — plugin/marketplace consumers see this | GitHub Action (also: admins until Phase 2 ships) |
 
 **Rules:**
-- All PRs target `dev`.
+- All PRs target `dev`. `Closes #N` does nothing there (GitHub auto-closes only on merges into the default branch, `master`): after merge, list the resolved issues for the user to close.
 - Never commit or push directly to `master` — it is regenerated automatically.
 - `master` is NOT a git ancestor of `dev`; `git log master` will not match `dev` history.
 - Release tags reference dev commits, not master — `git tag --contains HEAD` on a master checkout finds nothing.
 - Sync fires on tag push matching `*@v*.*.*` or `v[0-9]*`, and on `workflow_dispatch`.
-- CI on dev: `.github/workflows/ci.yml` runs `npm test` + `eval:check` + digest freshness on every PR into `dev` and push to `dev` (read-only, no secrets). Release-time gate is still `sync-master.yml` `quality-gate`.
+- CI on dev: `.github/workflows/ci.yml` runs `npm test` + `eval:check` + digest freshness on every PR into `dev` and push to `dev` (read-only, no secrets). Release-time gate is still `sync-master.yml` `quality-gate`. Changing a PR's base fires no CI (#23): push after retargeting and confirm a run exists for the PR's head SHA.
 - Strip-list (excluded from master): `.planning/`, `test/` (incl. `test/evals/`), `scripts/`, `package.json`, root `*FEEDBACK*.md` / `HANDOVER*.md`.
 - Every workflow run that would change master requires jaybuidl approval in Actions tab — `production-sync` Environment reviewer rule. Kept after v2.5.0 (5 clean cycles); revisit after the first clean release on the PR #9 workflow (tagged-commit publish + already-synced skip).
 - Tag push publishes the TAGGED commit (must be on `origin/dev` → push dev first; must contain master's current source); `workflow_dispatch` publishes `dev` HEAD.
@@ -98,6 +98,8 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 ## Skill conventions
 
 Each published skill lives in `skillname/SKILL.md` with YAML frontmatter (`name`, `description`). The `description` field is what Claude Code uses to decide when to trigger the skill — it must include both positive triggers and negative triggers (when NOT to use).
+
+**Size rule:** each SKILL.md stays ≤ 20,000 chars (~5k tokens, the budget a host re-attaches after compaction); test-enforced for `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`. Overflow → `references/`.
 
 **YAML quoting rule:** Always wrap `description` values in double quotes. Unquoted colons and em dashes break GitHub's YAML parser even though Claude Code handles them fine.
 
