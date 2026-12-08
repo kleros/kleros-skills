@@ -4,6 +4,10 @@
 
 Tags use prefixed convention: skill releases `skillname@vX.Y.Z`; plugin-level releases digit-anchored `vX.Y.Z`. A tag push fires `sync-master.yml`, which strips dev-only files and force-pushes the result to `master`. Every run needs jaybuidl's approval in the Actions tab (`production-sync` environment).
 
+**Release commits go through a PR.** Open `chore(release): …` against `dev` so CI runs, merge it, then the user tags the merge commit. Run any required paid evals before the PR is final and record them in `test/evals/README.md`.
+
+**A security fix to a released skill is not live until a tag syncs `master`.** Right after such a fix merges, tell the user it needs a tag; don't hold it for the next feature release (#16 sat unreleased overnight, ~9.5 h, until v2.6.0).
+
 ## Publishing a new skill
 
 1. Create `skillname/SKILL.md` with YAML frontmatter (`name`, `description` in double quotes)
@@ -13,7 +17,7 @@ Tags use prefixed convention: skill releases `skillname@vX.Y.Z`; plugin-level re
 5. Update all multi-surface files (see **Multi-surface update rule** in `CLAUDE.md`)
 6. Run `npm run update-digests`
 7. Update `CHANGELOG.md`
-8. Commit (push dev) — then **user runs the GPG-signed tag step**: `git tag -s skillname@vX.Y.Z <sha> -m "..."` + `git push origin skillname@vX.Y.Z`. Agent cannot sign — GPG passphrase prompt hangs the session. Tag fires sync-master workflow → user approves in Actions tab.
+8. Commit via a PR into `dev` and merge it — then **user runs the GPG-signed tag step** on the merge commit: `git tag -s skillname@vX.Y.Z <sha> -m "..."` + `git push origin skillname@vX.Y.Z`. Agent cannot sign — GPG passphrase prompt hangs the session. Tag fires sync-master workflow → user approves in Actions tab.
 9. `gh release create skillname@vX.Y.Z --title "..." --notes "..."` after master sync succeeds.
 
 ## Publishing a plugin-level release (digit-anchored `vX.Y.Z`)
@@ -26,7 +30,7 @@ Use when shipping plugin manifest changes, distribution-mechanism changes (e.g. 
 4. Add `## [X.Y.Z] - YYYY-MM-DD` entry to `CHANGELOG.md` with Added/Changed/Fixed grouping
 5. Add CHANGELOG link line. **First-of-its-kind plugin tag** (e.g. v2.1.0 was first because v2.0.0 was never tagged) → `releases/tag/vX.Y.Z`. Subsequent → `compare/vPREV...vX.Y.Z`.
 6. `npm run update-digests` (idempotent if no SKILL.md changed) + `npm test` — both must be green pre-commit
-7. Commit on `dev` (push) — then **user runs**: `git tag -s vX.Y.Z <sha> -m "..."` + `git push origin vX.Y.Z`. User approves the sync workflow in Actions.
+7. Commit via a PR into `dev` and merge it — then **user runs** (on the merge commit): `git tag -s vX.Y.Z <sha> -m "..."` + `git push origin vX.Y.Z`. User approves the sync workflow in Actions.
 8. `gh release create vX.Y.Z --title "..." --notes "..."` referencing the CHANGELOG entry.
 
 ## Versioning in depth

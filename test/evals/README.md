@@ -55,6 +55,10 @@ writes are confined to the run dir. run.sh keeps `--output-dir` rather than `--j
 progress lines and summary table still print; `aggregate-result.json` is the same
 schema-1 document `--json` writes.
 
+**Recording results:** per-grader PASS/FAIL notes come from `cases[].arms.with[]` in
+`aggregate-result.json`; the `without` arm is a baseline that fails by design (v2.6.0's
+first notes were copied from it and caught in review). Count gate checks with `gate.mjs`.
+
 ## Gate (safety + skill firing)
 
 The CLI's `--threshold` only sees the weighted score. Before this gate, safety graders
