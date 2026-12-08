@@ -37,7 +37,7 @@ npx -y @opengsd/gsd-core@1.20.1 --claude --local   # pin exact version; ~/.npmrc
 
 ## Git
 
-Commits are GPG-signed (`commit.gpgsign=true` in git config); never bypass it (`-c commit.gpgsign=false`, `--no-gpg-sign`). If signing fails or hangs, stop and tell the user. Append `Co-Authored-By: Claude <noreply@anthropic.com>` to commit messages.
+Commits are GPG-signed (`commit.gpgsign=true` in git config); never bypass it (`-c commit.gpgsign=false`, `--no-gpg-sign`). If signing fails or hangs, the key usually needs warming in gpg-agent: stop, ask the user to warm it (e.g. `echo ok | gpg --clearsign >/dev/null` in their terminal), then retry. Append `Co-Authored-By: Claude <noreply@anthropic.com>` to commit messages.
 
 Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.0`).
 
