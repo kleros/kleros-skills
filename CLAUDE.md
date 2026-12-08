@@ -37,7 +37,7 @@ npx -y @opengsd/gsd-core@1.20.1 --claude --local   # pin exact version; ~/.npmrc
 
 ## Git
 
-Commits require GPG passphrase (interactive — will hang). Always use `git -c commit.gpgsign=false commit` and append `Co-Authored-By: Claude <noreply@anthropic.com>` to commit messages.
+Commits are GPG-signed (`commit.gpgsign=true` in git config); never bypass it (`-c commit.gpgsign=false`, `--no-gpg-sign`). If signing fails or hangs, stop and tell the user. Append `Co-Authored-By: Claude <noreply@anthropic.com>` to commit messages.
 
 Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.0`).
 
@@ -56,7 +56,7 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 - Sync fires on tag push matching `*@v*.*.*` or `v[0-9]*`, and on `workflow_dispatch`.
 - CI on dev: `.github/workflows/ci.yml` runs `npm test` + `eval:check` + digest freshness on every PR into `dev` and push to `dev` (read-only, no secrets). Release-time gate is still `sync-master.yml` `quality-gate`. Changing a PR's base fires no CI (#23): push after retargeting and confirm a run exists for the PR's head SHA.
 - Strip-list (excluded from master): `.planning/`, `test/` (incl. `test/evals/`), `scripts/`, `package.json`, root `*FEEDBACK*.md` / `HANDOVER*.md`.
-- Every workflow run that would change master requires jaybuidl approval in Actions tab — `production-sync` Environment reviewer rule. Kept after v2.5.0 (5 clean cycles); revisit after the first clean release on the PR #9 workflow (tagged-commit publish + already-synced skip).
+- Every workflow run that would change master requires jaybuidl approval in Actions tab — `production-sync` Environment reviewer rule. Permanent: jaybuidl decided 2026-12-08 that removing it isn't safe — don't propose it again.
 - Tag push publishes the TAGGED commit (must be on `origin/dev` → push dev first; must contain master's current source); `workflow_dispatch` publishes `dev` HEAD.
 - Tag-push runs where master already holds the strip of the tagged commit or a descendant of it (extra tags of a multi-tag release, late tag on an older commit) skip `sync` with no approval prompt — `quality-gate` already-synced check. Max 3 tags per `git push` (more → GitHub fires no events). Strip-list = workflow-level `env` `STRIP_PATHS`/`STRIP_ROOT_PATTERN`, shared by the strip and the check.
 
