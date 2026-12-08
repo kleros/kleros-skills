@@ -6,7 +6,7 @@ Tags use prefixed convention: skill releases `skillname@vX.Y.Z`; plugin-level re
 
 **Release commits go through a PR.** Open `chore(release): …` against `dev` so CI runs, merge it, then the user tags the merge commit. Run any required paid evals before the PR is final and record them in `test/evals/README.md`.
 
-**A security fix to a released skill is not live until a tag syncs `master`.** Right after such a fix merges, tell the user it needs a tag; don't hold it for the next feature release (#16 sat unreleased for about a day before v2.6.0).
+**A security fix to a released skill is not live until a tag syncs `master`.** Right after such a fix merges, tell the user it needs a tag; don't hold it for the next feature release (#16 sat unreleased overnight, ~9.5 h, until v2.6.0).
 
 ## Publishing a new skill
 

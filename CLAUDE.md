@@ -99,7 +99,7 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 
 Each published skill lives in `skillname/SKILL.md` with YAML frontmatter (`name`, `description`). The `description` field is what Claude Code uses to decide when to trigger the skill — it must include both positive triggers and negative triggers (when NOT to use).
 
-**Size rule:** each SKILL.md stays ≤ 20,000 chars (~5k tokens, the budget a host re-attaches after compaction); test-enforced for `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`. Overflow → `references/`.
+**Size rule:** SKILL.md ≤ 20,000 chars (~5k tokens, the budget a host re-attaches after compaction); test-enforced for `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`. Overflow → `references/`. `kleros-ipfs-upload` is over (23.5k), not yet enforced.
 
 **YAML quoting rule:** Always wrap `description` values in double quotes. Unquoted colons and em dashes break GitHub's YAML parser even though Claude Code handles them fine.
 
