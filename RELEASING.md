@@ -17,7 +17,7 @@ Tags use prefixed convention: skill releases `skillname@vX.Y.Z`; plugin-level re
 5. Update all multi-surface files (see **Multi-surface update rule** in `CLAUDE.md`)
 6. Run `npm run update-digests`
 7. Update `CHANGELOG.md`
-8. Commit via a PR into `dev` and merge it — then **user runs the GPG-signed tag step** on the merge commit: `git tag -s skillname@vX.Y.Z <sha> -m "..."` + `git push origin skillname@vX.Y.Z`. Agent cannot sign — GPG passphrase prompt hangs the session. Tag fires sync-master workflow → user approves in Actions tab.
+8. Commit via a PR into `dev` and merge it — then **user runs the GPG-signed tag step** on the merge commit: `git tag -s skillname@vX.Y.Z <sha> -m "..."` + `git push origin skillname@vX.Y.Z`. User-only because a tag push publishes a release (and the `release tags` ruleset restricts release tags to the user). Tag fires sync-master workflow → user approves in Actions tab.
 9. `gh release create skillname@vX.Y.Z --title "..." --notes "..."` after master sync succeeds.
 
 ## Publishing a plugin-level release (digit-anchored `vX.Y.Z`)

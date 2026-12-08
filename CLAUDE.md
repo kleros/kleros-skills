@@ -154,7 +154,7 @@ Static files serving agent discovery standards:
 
 ## Releasing
 
-Full step-by-step → **`RELEASING.md`** (dev-only, stripped from master). **Cutting a release? READ `RELEASING.md` first — don't go from memory.** GPG-signed tag step is user-only (passphrase hangs the agent).
+Full step-by-step → **`RELEASING.md`** (dev-only, stripped from master). **Cutting a release? READ `RELEASING.md` first — don't go from memory.** GPG-signed tag step is user-only: pushing a tag publishes a release.
 
 **Which tag for which change (decision router):**
 - Skill content changed → `skillname@vX.Y.Z` tag; no `plugin.json` bump
