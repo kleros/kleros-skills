@@ -89,22 +89,27 @@ have its own winner.
 
 Without it nobody can predict. The creator usually adds it; anyone can.
 
-- `+… add-liquidity --session ID --amount N --start "Alice Ng=2500" … --address 0x… [--pay xdai]`.
+- `+… add-liquidity --session ID --amount N --start '#0=2500' … --address 0x… [--pay xdai]`.
+  Name items by their `#N` from `session`, in single quotes.
   The amount goes to every item in full: half becomes UP and DOWN, half stays as item tokens,
   and together they fill the item's two pools over the whole range.
 - `--start` is the opening estimate of an item that has no pool yet. It is the **creator's own
   number**: ask for it. An item that already trades keeps its market price: leave `--start`
   out for it, and ask the user if that price makes sense. Anyone can set it with a small
   trade, and money added at a wrong price goes to whoever corrects it. The helper refuses when
-  the item's two pools disagree, or when the market is not where `--start` says.
-- `--item-amount "Bob Ruiz=20"` gives an item less, `=0` leaves it out.
+  the item's two pools disagree, when a pool with no money, or less than 1% of what this adds,
+  holds a price more than 1% away from the start, or when the market is not where `--start`
+  says. Pools that hold less than 1% of what this adds count as empty: `--start` is needed.
+- `--item-amount '#1=20'` gives an item less, `=0` leaves it out.
 - Creating two pools takes about 15 million gas, close to a whole transaction, so each new
   item is one transaction.
 - The positions and the unused tokens stay in the trade wallet. More liquidity means one
   prediction moves the estimate less.
 
 **Taking it out.** `+… remove-liquidity --session ID --address 0x…` (`--item` for one item,
-`--holder wallet` for positions held outside the trade wallet). Then `… merge --session ID`
+`--holder wallet` for positions held outside the trade wallet). A position worth next to nothing
+is left alone (anyone can send one to a wallet), and `redeem` does not count it. Then
+`… merge --session ID`
 turns complete sets back into sDAI, and `… withdraw` sends it home. What cannot be merged pays
 out with `redeem` after the results.
 

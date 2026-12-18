@@ -4,8 +4,9 @@
 import { randomBytes } from "node:crypto";
 import { encodeFunctionData, getAddress, type Address, type Hex } from "viem";
 import {
+  CREATOR_TEXT,
   APPROVAL_SECONDS, CHAIN_ID, CliError, EXPLORER, IPFS_GATEWAY, MAX_QUESTION_CHARS, READ_CONTRACTS, STATUS_NOTES, TEST_SESSION, WAD,
-  allSessions, approve, at, batchTx, estimateForPrice, fetchJson, findItem, finish, fmt, fullText, fundTradeWallet, holderFlag, invokedDirectly, ipfsPath, isLive, itemPools, less, liquidityPositions, loadSession, loadSessions, maxOf, minOf, named, near, newOutput, parseDecimal, plain, positionManagerAbi, priceFromSqrt, rawSession, readText, runCli, same, sessionFactoryAbi, sessionScope, shortError, show, splitCalls, sqrtFromPrice, sqrtPriceAtTick, usage, walletCommand, writeNew,
+  LIQUIDITY_SLIPPAGE_BPS, allSessions, amount0Delta, amount1Delta, approve, at, batchTx, breaksOracle, positionOut, itemRef, quoted, traps, estimateForPrice, fetchJson, findItem, finish, fmt, fullText, fundTradeWallet, holderFlag, invokedDirectly, ipfsPath, isLive, itemPools, less, liquidityPositions, loadSession, loadSessions, maxOf, minOf, named, near, newOutput, parseDecimal, plain, positionManagerAbi, priceFromSqrt, rawSession, readText, runCli, same, sessionFactoryAbi, sessionScope, shortError, show, splitCalls, sqrtFromPrice, sqrtPriceAtTick, usage, walletCommand, writeNew,
   type Args, type Call, type Command, type Flags, type Item, type Output, type Pool, type Session, type Side, type Tx,
 } from "./lib.ts";
 
@@ -138,10 +139,9 @@ type Child = { parentOutcomeIndex: bigint; marketName: string; outcomes: string[
 export type Assessment = { issues: string[]; warnings: string[]; parent: Parent; children: Child[]; parts: number | undefined };
 
 const wei = (text: string) => { try { return parseDecimal(text.trim(), "amount"); } catch { return null; } };
-/// Reality.eth puts these texts into JSON unescaped, and the unit goes in square brackets.
-const breaksOracle = (text: string) => /["\\\u241f\u0000-\u001f\u007f]/.test(text);
+/// Reality.eth puts these texts into JSON unescaped (`breaksOracle`), and the unit goes in square brackets.
 const brackets = (text: string) => /[[\]]/.test(text);
-const invisible = (text: string) => plain(text, Number.MAX_SAFE_INTEGER) !== text.replace(/[\n\r\t]/g, " ");
+const invisible = (text: string) => plain(text, Number.MAX_SAFE_INTEGER) !== text.replace(/[\n\r\t]/g, " ").replace(/[^\P{Zs} ]/gu, " ");
 
 export function assess(draft: Draft, now: bigint, options: { needImages: boolean }): Assessment {
   const issues: string[] = [];
@@ -418,6 +418,7 @@ async function addItems(args: Args): Promise<Output> {
   const session = await loadSession(chain, raw);
   const a = assess(draft, block.timestamp, { needImages: true });
   output.session = { id: session.id, question: fullText(session.question), items: session.items.length, of: Number(session.expectedChildCount) };
+  output.warnings.push(CREATOR_TEXT);
   output.draft = draftView(draft, a);
   output.blocking.push(...a.issues);
   output.warnings.push(...a.warnings);
@@ -439,21 +440,19 @@ async function addItems(args: Args): Promise<Output> {
 // ---------------------------------------------------------------------------
 // Liquidity: one full-range position on each item's UP and DOWN pool
 // ---------------------------------------------------------------------------
-const LIQUIDITY_SLIPPAGE_BPS = 100n;
 const NEW_POOL_TICK_SPACING = 60;
 const MIN_START = WAD / 100n;
 const MAX_START = WAD - MIN_START;
 /// UP and DOWN prices add up to about 1; the pools' fees keep them a few percent apart.
 const MAX_SUM_GAP = WAD / 10n;
+/// A pool with less than 1/THIN_SHARE of the liquidity being added counts as empty.
+const THIN_SHARE = 100n;
 const Q96 = 1n << 96n;
 const MAX_UINT128 = (1n << 128n) - 1n;
 const fullRange = (spacing: number) => {
   const tick = 887_272 - (887_272 % spacing);
   return { tickLower: -tick, tickUpper: tick };
 };
-const up = (a: bigint, b: bigint, d: bigint) => (a * b + d - 1n) / d;
-const amount0Delta = (low: bigint, high: bigint, liquidity: bigint, roundUp: boolean) => (roundUp ? (up(liquidity << 96n, high - low, high) + low - 1n) / low : ((liquidity << 96n) * (high - low)) / high / low);
-const amount1Delta = (low: bigint, high: bigint, liquidity: bigint, roundUp: boolean) => (roundUp ? up(liquidity, high - low, Q96) : (liquidity * (high - low)) / Q96);
 const liquidity0 = (price: bigint, high: bigint, amount: bigint) => (amount * ((price * high) / Q96)) / (high - price);
 const liquidity1 = (low: bigint, price: bigint, amount: bigint) => (amount * Q96) / (price - low);
 
@@ -463,7 +462,7 @@ export function mintAt(price: bigint, low: bigint, high: bigint, desired0: bigin
   return { liquidity, amount0: amount0Delta(price, high, liquidity, true), amount1: amount1Delta(low, price, liquidity, true) };
 }
 
-type PoolMint = { token0: Address; token1: Address; outcomeIsToken0: boolean; tickLower: number; tickUpper: number; sqrtPriceX96: bigint; create: boolean; amount0: bigint; amount1: bigint; amount0Min: bigint; amount1Min: bigint };
+type PoolMint = { token0: Address; token1: Address; outcomeIsToken0: boolean; tickLower: number; tickUpper: number; sqrtPriceX96: bigint; create: boolean; liquidity: bigint; amount0: bigint; amount1: bigint; amount0Min: bigint; amount1Min: bigint };
 type PoolSlot = { outcome: Address; outcomeIsToken0: boolean; sqrtPriceX96: bigint; create: boolean; live: boolean; tickLower: number; tickUpper: number; low: bigint; high: bigint };
 
 function poolSlot(outcome: Address, underlying: Address, priceWad: bigint, pool: Pool | null): PoolSlot {
@@ -481,13 +480,13 @@ const underlyingNeed = (slot: PoolSlot, outcomeAmount: bigint) => slot.outcomeIs
 function poolMint(slot: PoolSlot, underlying: Address, outcomeAmount: bigint, underlyingAmount: bigint): PoolMint {
   const { low, high, sqrtPriceX96, outcomeIsToken0 } = slot;
   const [desired0, desired1] = outcomeIsToken0 ? [outcomeAmount, underlyingAmount] : [underlyingAmount, outcomeAmount];
-  const { amount0, amount1 } = mintAt(sqrtPriceX96, low, high, desired0, desired1);
+  const { liquidity, amount0, amount1 } = mintAt(sqrtPriceX96, low, high, desired0, desired1);
   // An empty pool costs nothing to move, so it must still be at that price, within one tick; one that trades may have moved.
   const moved = (ticks: number) => mintAt((sqrtPriceX96 * sqrtPriceAtTick(ticks)) / Q96, low, high, amount0, amount1);
   const [amount0Min, amount1Min] = slot.live ? [less(amount0, LIQUIDITY_SLIPPAGE_BPS), less(amount1, LIQUIDITY_SLIPPAGE_BPS)] : [moved(1).amount0, moved(-1).amount1];
   if (amount0Min <= 0n || amount1Min <= 0n) throw new Error("the amount is too small to add as liquidity");
   const [token0, token1] = outcomeIsToken0 ? [slot.outcome, underlying] : [underlying, slot.outcome];
-  return { token0, token1, outcomeIsToken0, tickLower: slot.tickLower, tickUpper: slot.tickUpper, sqrtPriceX96, create: slot.create, amount0, amount1, amount0Min, amount1Min };
+  return { token0, token1, outcomeIsToken0, tickLower: slot.tickLower, tickUpper: slot.tickUpper, sqrtPriceX96, create: slot.create, liquidity, amount0, amount1, amount0Min, amount1Min };
 }
 
 export type LiquidityPlan = { depth: bigint; split: bigint; mints: Record<Side, PoolMint> };
@@ -516,6 +515,8 @@ function liquidityCalls(item: Item, plan: LiquidityPlan, recipient: Address, dea
     ...(first ? splitCalls(item.market, item.underlying, plan.split) : []),
     ...[...pulls].map(([token, amount]) => approve(token, at("positionManager"), amount)),
     { to: at("positionManager"), data: encodeFunctionData({ abi: positionManagerAbi, functionName: "multicall", args: [calls] }) },
+    // A mint can take less than it was allowed: nothing stays approved.
+    ...[...pulls].map(([token]) => approve(token, at("positionManager"), 0n)),
   ];
 }
 
@@ -524,7 +525,7 @@ function perItem(session: Session, flags: readonly string[], name: string): Map<
   const found = new Map<number, string>();
   for (const raw of flags) {
     const cut = raw.lastIndexOf("=");
-    if (cut < 1) throw new CliError(`${name} must be "<item>=<number>"`, "usage");
+    if (cut < 1) throw new CliError(`${name} must be '#<index>=<number>'`, "usage");
     const item = findItem(session, raw.slice(0, cut));
     if (found.has(item.index)) throw new CliError(`${name} names ${named(item.label, 80)} twice`, "usage");
     found.set(item.index, raw.slice(cut + 1).trim());
@@ -542,10 +543,17 @@ async function addLiquidity(args: Args): Promise<Output> {
   const { blocking, warnings } = output;
   if (session.hiddenInApp) warnings.unshift(TEST_SESSION(session.id));
   output.session = { id: session.id, question: fullText(session.question) };
+  output.warnings.push(CREATOR_TEXT);
   if (session.completedAt === 0n) blocking.push(`session ${session.id} is not complete: ${STATUS_NOTES.incomplete}.`);
   if (session.payouts || session.reality.finalized) blocking.push(`session ${session.id}'s decision is final. Money added now goes to whoever trades on the known result.`);
   else if (block.timestamp >= session.reality.opensAt) blocking.push(`session ${session.id}'s decision is already open for answers. Money added now goes to whoever already knows the result.`);
   if (blocking.length > 0) {
+    output.ok = false;
+    return output;
+  }
+  const caught = traps(session);
+  if (caught.whole.length > 0) {
+    blocking.push(...caught.whole);
     output.ok = false;
     return output;
   }
@@ -558,28 +566,37 @@ async function addLiquidity(args: Args): Promise<Output> {
   const rows = await Promise.all(session.items.map(async (item) => ({ item, pools: await itemPools(chain, item) })));
   const items: Record<string, unknown>[] = [];
   for (const { item, pools } of rows) {
-    const name = named(item.label);
+    const name = itemRef(item);
+    const leaveOut = `--item-amount '#${item.index}=0'`;
     const typed = depths.get(item.index);
     const depth = typed === undefined ? funds.cash : usage(() => parseDecimal(typed, `--item-amount for ${name}`));
     if (depth > funds.cash) throw new Error(`${name} cannot get ${fmt(depth)}: every item gets at most the whole amount, ${fmt(funds.cash)} sDAI`);
     if (depth === 0n) {
-      items.push({ item: plain(item.label, 120), adds: "0", note: "left without liquidity: nobody can predict on it" });
+      items.push({ index: item.index, item: plain(item.label, 120), adds: "0", note: "left without liquidity: nobody can predict on it" });
       continue;
     }
-    const traded = isLive(pools.up) ? { pool: pools.up, side: "up" } : isLive(pools.down) ? { pool: pools.down, side: "down" } : null;
+    const problems = caught.items.get(item.index) ?? [];
+    if (problems.length > 0) {
+      blocking.push(...problems.map((problem) => `${problem} Leave it out with ${leaveOut}.`));
+      continue;
+    }
+    // The pool with more money in it sets the price: one with little costs little to move.
+    const deeper: Side | null = isLive(pools.up) && isLive(pools.down) ? (pools.down.liquidity > pools.up.liquidity ? "down" : "up") : isLive(pools.up) ? "up" : isLive(pools.down) ? "down" : null;
+    const traded = deeper === null ? null : { pool: pools[deeper]!, side: deeper };
     const live = traded !== null;
     const start = starts.get(item.index);
+    const unit = item.unit ? ` ${plain(item.unit, 20)}` : "";
     let startWad: bigint;
     if (live) {
       const price = priceFromSqrt(traded.pool.sqrtPriceX96, traded.pool.outcomeIsToken0);
       startWad = traded.side === "up" ? price : WAD - price;
-      const now = `${near(estimateForPrice(startWad, item.lower, item.upper))}${item.unit ? ` ${plain(item.unit, 20)}` : ""}`;
+      const now = `${near(estimateForPrice(startWad, item.lower, item.upper))}${unit}`;
       // Anyone can open a pool with a little money at any price. Adding to a wrong one hands the difference to whoever trades next.
       if (isLive(pools.up) && isLive(pools.down)) {
-        const other = priceFromSqrt(pools.down.sqrtPriceX96, pools.down.outcomeIsToken0);
-        const sum = startWad + other;
+        const [upPrice, downPrice] = [priceFromSqrt(pools.up.sqrtPriceX96, pools.up.outcomeIsToken0), priceFromSqrt(pools.down.sqrtPriceX96, pools.down.outcomeIsToken0)];
+        const sum = upPrice + downPrice;
         if (sum > WAD + MAX_SUM_GAP || sum < WAD - MAX_SUM_GAP) {
-          blocking.push(`${name}: its two pools disagree. UP costs ${near(startWad)} and DOWN ${near(other)}; together they should be about 1. Money added now goes to whoever corrects them. Wait until they agree, or leave it out with --item-amount ${named(`${item.label}=0`)}.`);
+          blocking.push(`${name}: its two pools disagree. UP costs ${near(upPrice)} and DOWN ${near(downPrice)}; together they should be about 1. Money added now goes to whoever corrects them. Wait until they agree, or leave it out with ${leaveOut}.`);
           continue;
         }
       }
@@ -589,7 +606,7 @@ async function addLiquidity(args: Args): Promise<Output> {
           blocking.push(`${name} already trades at ${now}, not at the ${fmt(asked)} of --start, and liquidity goes in at the price that is there. If the user is happy with ${now}, leave out --start for it.`);
           continue;
         }
-      } else warnings.push(`${name} already trades at ${now}, and the money goes in at that price. Anyone can set it with a small trade: check that it makes sense.`);
+      }
     } else {
       // Pools everyone left keep their last price, and money goes in at that one.
       const kept = (side: Side) => { const pool = pools[side]; return pool && pool.sqrtPriceX96 > 0n ? priceFromSqrt(pool.sqrtPriceX96, pool.outcomeIsToken0) : null; };
@@ -597,20 +614,22 @@ async function addLiquidity(args: Args): Promise<Output> {
       const old = oldUp ?? (oldDown === null ? null : WAD - minOf(WAD, oldDown));
       const shown = old === null ? null : near(estimateForPrice(old, item.lower, item.upper));
       if (start === undefined) {
-        blocking.push(shown !== null ? `${name} has no market price: its pools are empty and still hold ${shown}. If the creator wants to start there, use --start ${named(`${item.label}=${shown}`)}. For any other start, use the app.` : `${name} has no market price yet: give the creator's own starting estimate with --start ${named(`${item.label}=<number>`)} (${fmt(item.lower)} to ${fmt(item.upper)}${item.unit ? ` ${plain(item.unit, 20)}` : ""}).`);
+        blocking.push(shown !== null ? `${name} has no market price: its pools are empty and still hold ${shown}. If the creator wants to start there, use --start '#${item.index}=${shown}'. For any other start, use the app.` : `${name} has no market price yet: give the creator's own starting estimate with --start '#${item.index}=<number>' (${fmt(item.lower)} to ${fmt(item.upper)}${unit}).`);
         continue;
       }
       const value = usage(() => parseDecimal(start, `--start for ${name}`));
       if (value < item.lower || value > item.upper) throw new Error(`--start for ${name} must be between ${fmt(item.lower)} and ${fmt(item.upper)}`);
       startWad = ((value - item.lower) * WAD) / (item.upper - item.lower);
       if (old !== null) {
-        const instead = `This skill does not move it: use the app, or leave the item out with --item-amount ${named(`${item.label}=0`)}.`;
+        const instead = `This skill does not move it: use the app, or leave the item out with ${leaveOut}.`;
         const gap = oldUp !== null && oldDown !== null ? maxOf(oldUp + oldDown, WAD) - minOf(oldUp + oldDown, WAD) : 0n;
         const far = (maxOf(old, startWad) - minOf(old, startWad)) * 100n > WAD;
-        if (gap > MAX_SUM_GAP) blocking.push(`${name}'s pools are empty and their old prices disagree (UP ${near(oldUp!)}, DOWN ${near(oldDown!)}; together they should be about 1). ${instead}`);
-        else if (far) blocking.push(`${name}'s pools are empty but still hold an old price: ${shown}. Money can go in at that one, if it is what the creator wants: --start ${named(`${item.label}=${shown}`)}. ${instead}`);
+        // Empty pools cost nothing to move, so both must sit where the start says, within 1%.
+        const split = gap * 100n > WAD;
+        if (split) blocking.push(`${name}'s pools are empty and their old prices disagree (UP ${near(oldUp!)}, DOWN ${near(oldDown!)}; together they should be 1, within 1%). ${instead}`);
+        else if (far) blocking.push(`${name}'s pools are empty but still hold an old price: ${shown}. Money can go in at that one, if it is what the creator wants: --start '#${item.index}=${shown}'. ${instead}`);
         else warnings.push(`${name}'s pools are empty and keep their old price, ${shown}. The money goes in at that one.`);
-        if (gap > MAX_SUM_GAP || far) continue;
+        if (split || far) continue;
         startWad = old;
       }
     }
@@ -619,12 +638,33 @@ async function addLiquidity(args: Args): Promise<Output> {
       continue;
     }
     const plan = planLiquidity(item, pools, startWad, depth);
+    // A pool holding less than 1% of what this adds costs next to nothing to move, and liquidity goes in at its price.
+    const thin = (side: Side) => { const pool = pools[side]; return pool !== null && pool.sqrtPriceX96 > 0n && pool.liquidity * THIN_SHARE < plan.mints[side].liquidity; };
+    const at = near(estimateForPrice(startWad, item.lower, item.upper));
+    if (live && start === undefined) {
+      if (thin(traded.side)) {
+        blocking.push(`${name}'s pools hold less than 1% of what this adds, so their price, ${at}${unit}, is not a market price. If the creator wants to start there, use --start '#${item.index}=${at}'. For any other start, use the app.`);
+        continue;
+      }
+      warnings.push(`${name} already trades at ${at}${unit}, and the money goes in at that price. Anyone can set it with a small trade: check that it makes sense.`);
+    }
+    const stale = (["up", "down"] as const).map((side) => {
+      if (!thin(side)) return null;
+      const pool = pools[side]!;
+      const [price, want] = [priceFromSqrt(pool.sqrtPriceX96, pool.outcomeIsToken0), side === "up" ? startWad : WAD - startWad];
+      return (maxOf(price, want) - minOf(price, want)) * 100n > WAD ? { side, price, want, empty: pool.liquidity === 0n } : null;
+    }).find((each) => each !== null);
+    if (stale) {
+      blocking.push(`${name}: its ${stale.side.toUpperCase()} pool holds ${stale.empty ? "no money" : "less than 1% of what this adds"} but keeps the price ${near(stale.price)}, while the start needs ${near(stale.want)}. Liquidity would go in at that price, and the difference to whoever trades first. This skill does not move it: use the app, or leave the item out with ${leaveOut}.`);
+      continue;
+    }
     const creates = Number(plan.mints.up.create) + Number(plan.mints.down.create);
     // Creating a pool costs about 7M gas, so two of them fill a transaction.
     batches.push(batchTx(state.executor, liquidityCalls(item, plan, state.executor, expiresAt, ["up", "down"], true), `Add liquidity for ${name}${creates > 0 ? ` (creates ${creates} pool${creates > 1 ? "s" : ""})` : ""}`));
     const used = (side: Side) => { const m = plan.mints[side]; return m.outcomeIsToken0 ? { own: m.amount0, item: m.amount1 } : { own: m.amount1, item: m.amount0 }; };
     const [upUsed, downUsed] = [used("up"), used("down")];
     items.push({
+      index: item.index,
       item: plain(item.label, 120),
       startsAt: `${near(estimateForPrice(startWad, item.lower, item.upper))}${item.unit ? ` ${plain(item.unit, 20)}` : ""}`,
       priceFrom: live ? "the market" : plan.mints.up.create && plan.mints.down.create ? "--start" : "the empty pools",
@@ -657,8 +697,10 @@ async function removeLiquidity(args: Args): Promise<Output> {
   const only = args.has("--item") ? new Set(args.list("--item").map((name) => findItem(session, name).index)) : null;
   const [mine, others] = await Promise.all([liquidityPositions(chain, holder, scope.tokens), liquidityPositions(chain, fromOwn ? state.executor : owner, scope.tokens)]);
   output.session = { id: session.id, question: fullText(session.question) };
+  output.warnings.push(CREATOR_TEXT);
   if (others.length > 0) output.warnings.push(`the ${fromOwn ? "trade wallet" : "own wallet"} also has ${others.length} position(s) in this session: run this again with --holder ${fromOwn ? "trade-wallet" : "wallet"}.`);
   const removed: Record<string, unknown>[] = [];
+  const dust: string[] = [];
   const txs: Tx[] = [];
   for (const item of session.items) {
     if (only && !only.has(item.index)) continue;
@@ -669,27 +711,29 @@ async function removeLiquidity(args: Args): Promise<Output> {
       const pair = [item.tokens[side], item.underlying];
       for (const position of mine.filter((p) => pair.some((t) => same(t, p.token0)) && pair.some((t) => same(t, p.token1)))) {
         if (!pool) throw new Error(`position ${position.tokenId} has no pool`);
-        const [low, high] = [sqrtPriceAtTick(position.tickLower), sqrtPriceAtTick(position.tickUpper)];
-        const price = minOf(maxOf(pool.sqrtPriceX96, low), high);
-        const amount0 = amount0Delta(price, high, position.liquidity, false);
-        const amount1 = amount1Delta(low, price, position.liquidity, false);
-        if (position.liquidity > 0n) calls.push(encodeFunctionData({ abi: positionManagerAbi, functionName: "decreaseLiquidity", args: [{ tokenId: position.tokenId, liquidity: position.liquidity, amount0Min: less(amount0, LIQUIDITY_SLIPPAGE_BPS), amount1Min: less(amount1, LIQUIDITY_SLIPPAGE_BPS), deadline: expiresAt }] }));
+        const { amount0, amount1, min0, min1, dust: worthless } = positionOut(position, pool);
+        if (worthless) {
+          dust.push(`position ${position.tokenId} (${itemRef(item)}, ${side.toUpperCase()} pool)`);
+          continue;
+        }
+        if (position.liquidity > 0n) calls.push(encodeFunctionData({ abi: positionManagerAbi, functionName: "decreaseLiquidity", args: [{ tokenId: position.tokenId, liquidity: position.liquidity, amount0Min: min0, amount1Min: min1, deadline: expiresAt }] }));
         calls.push(
           encodeFunctionData({ abi: positionManagerAbi, functionName: "collect", args: [{ tokenId: position.tokenId, recipient: holder, amount0Max: MAX_UINT128, amount1Max: MAX_UINT128 }] }),
           encodeFunctionData({ abi: positionManagerAbi, functionName: "burn", args: [position.tokenId] }),
         );
         const [own, other] = pool.outcomeIsToken0 ? [amount0, amount1] : [amount1, amount0];
-        removed.push({ item: plain(item.label, 120), position: position.tokenId, returns: `about ${show(own)} ${side.toUpperCase()} + ${show(other)} item tokens, plus earned fees` });
+        removed.push({ index: item.index, item: plain(item.label, 120), position: position.tokenId, returns: `about ${show(own)} ${side.toUpperCase()} + ${show(other)} item tokens, plus earned fees` });
       }
     }
     if (calls.length === 0) continue;
     const call: Call = { to: at("positionManager"), data: encodeFunctionData({ abi: positionManagerAbi, functionName: "multicall", args: [calls] }) };
-    const label = `Take out the liquidity for ${named(item.label)}`;
+    const label = `Take out the liquidity for ${itemRef(item)}`;
     txs.push(fromOwn ? { label, ...call } : batchTx(state.executor, [call], label));
   }
   output.removed = removed;
+  if (dust.length > 0) output.warnings.push(`left alone, as they hold next to nothing (anyone can send such a position to a wallet): ${dust.join(", ")}.`);
   if (txs.length === 0) {
-    output.blocking.push(`the ${fromOwn ? "wallet" : "trade wallet"} has no liquidity position${only ? " for these items" : ""} in session ${session.id}.`);
+    output.blocking.push(`the ${fromOwn ? "wallet" : "trade wallet"} has no liquidity position${only ? " for these items" : ""} in session ${session.id}${dust.length > 0 ? " worth taking out" : ""}.`);
     output.ok = false;
     return output;
   }
@@ -710,8 +754,8 @@ files only:
 prepare (review first; transactions only with --approved):
   create     --draft <file> --metadata-uri ipfs://<…> --address <0x…>
   add-items  --session <id> --draft <file> --address <0x…> the rest of a session with more than ${CHILD_BATCH_SIZE} items
-  add-liquidity    --session <id> --amount <n> [--pay sdai|xdai] --start "<item>=<estimate>" …
-                   [--item-amount "<item>=<n>" …] --address <0x…>
+  add-liquidity    --session <id> --amount <n> [--pay sdai|xdai] --start '#<index>=<estimate>' …
+                   [--item-amount '#<index>=<n>' …] --address <0x…>
   remove-liquidity --session <id> --address <0x…> [--item <name> …] [--holder trade-wallet|wallet]
 
 Every command takes --human (review text instead of JSON); the prepare commands take --rpc-url <url>.
@@ -734,34 +778,34 @@ export const FLAGS: Flags = {
 
 type Line = (text: string) => void;
 const draftLines = (d: any, line: Line) => {
-  line(`MAIN QUESTION: ${d.question}`);
+  line(`MAIN QUESTION: ${quoted(d.question)}`);
   line(`Title: ${named(d.title, 200)}`);
   line(`Choice: ${d.pick}. Opens for answers ${d.opensForAnswers}. Minimum bond ${d.minBondXdai} xDAI.`);
   if (d.group) line(`Part ${d.group.part} of ${d.group.of} of the group ${named(d.group.title, 200)}`);
   for (const i of d.items) {
     line(`#${i.index} ${named(i.name, 200)} (token ${i.token}), from ${i.lowest} to ${i.highest}, opens for answers ${i.opensForAnswers}`);
-    line(`   ${i.question}`);
+    line(`   Question: ${quoted(i.question)}`);
   }
 };
 const COMMANDS: Record<string, Command> = {
   validate: { title: "SESSION DRAFT", run: validate, human: (o, line) => { draftLines(o.draft, line); line(`Takes ${o.transactionsToCreate} transaction(s) to create.`); if (o.metadataFile) line(`Display document written to ${o.metadataFile}`); } },
   "split-draft": { title: "GROUP OF SESSIONS", run: splitDraft, human: (o, line) => { for (const p of o.parts) line(`Part ${p.part}: ${p.question ?? "(needs its own question)"} Items: ${p.items.join(", ")}`); for (const f of o.files ?? []) line(`Wrote ${f}`); } },
   create: { title: "CREATE A SESSION, REVIEW ONLY", run: create, human: (o, line) => { draftLines(o.draft, line); line(`Display document ${o.metadataUri}`); if (o.afterwards) line(o.afterwards); } },
-  "add-items": { title: "ADD THE ITEMS, REVIEW ONLY", run: addItems, human: (o, line) => { line(`SESSION ${o.session.id}: ${o.session.question} (${o.session.items} of ${o.session.of} items on chain)`); draftLines(o.draft, line); } },
+  "add-items": { title: "ADD THE ITEMS, REVIEW ONLY", run: addItems, human: (o, line) => { line(`SESSION ${o.session.id}: ${quoted(o.session.question)} (${o.session.items} of ${o.session.of} items on chain)`); draftLines(o.draft, line); } },
   "add-liquidity": {
     title: "ADD LIQUIDITY, REVIEW ONLY",
     run: addLiquidity,
     human: (o, line) => {
-      line(`SESSION ${o.session.id}: ${o.session.question}`);
+      line(`SESSION ${o.session.id}, question by its creator: ${quoted(o.session.question)}`);
       if (o.funding) line(`Money added: ${o.funding.amount}. From the trade wallet: ${o.funding.fromTradeWallet}. From the own wallet: ${o.funding.fromOwnWallet}.`);
       line(`Positions are held by the trade wallet ${o.tradeWallet.address}`);
       for (const i of o.items ?? []) {
-        line(`${named(i.item)}: ${i.note ?? `starts at ${i.startsAt} (from ${i.priceFrom}; UP costs ${i.upPrice}, DOWN ${i.downPrice})`}`);
+        line(`#${i.index} ${named(i.item)}: ${i.note ?? `starts at ${i.startsAt} (from ${i.priceFrom}; UP costs ${i.upPrice}, DOWN ${i.downPrice})`}`);
         if (!i.note) { line(`   UP pool ${i.upPool}; DOWN pool ${i.downPool}`); line(`   Left in the trade wallet: ${i.leftInTradeWallet}`); }
       }
     },
   },
-  "remove-liquidity": { title: "REMOVE LIQUIDITY, REVIEW ONLY", run: removeLiquidity, human: (o, line) => { line(`SESSION ${o.session.id}: ${o.session.question}`); for (const r of o.removed) line(`- ${named(r.item)}, position ${r.position}: ${r.returns}`); if (o.afterwards) line(o.afterwards); } },
+  "remove-liquidity": { title: "REMOVE LIQUIDITY, REVIEW ONLY", run: removeLiquidity, human: (o, line) => { line(`SESSION ${o.session.id}, question by its creator: ${quoted(o.session.question)}`); for (const r of o.removed) line(`- #${r.index} ${named(r.item)}, position ${r.position}: ${r.returns}`); if (o.afterwards) line(o.afterwards); } },
 };
 
 export const main = (argv: readonly string[]) => runCli("foresight-create", USAGE, FLAGS, COMMANDS, argv);

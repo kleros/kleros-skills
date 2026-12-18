@@ -55,7 +55,7 @@
       "type": "skill-md",
       "description": "Use Kleros Foresight on Gnosis — sessions and market estimates, predictions from the user's own numbers, positions, redeeming, the trade wallet, Foresight Credits, creating sessions and groups, adding and removing liquidity; never suggests a number; prepares and simulates transactions, never signs",
       "url": "https://skills.kleros.io/kleros-foresight/SKILL.md",
-      "digest": "sha256:49eccee235d6d3674da166cd2b9c65a03d907726d11d7e7f8b1f4e3dad8aae4b"
+      "digest": "sha256:50c626707442dd1f476d7617b66ac858338702c6dd90c4b5936b41db798bb217"
     },
     {
       "name": "openclaw-skill",

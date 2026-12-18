@@ -42,9 +42,10 @@ The sales in step 2 can bring in more item tokens than step 4 needs while the DO
 is still short of the estimate. The review then names the pool that stops short; once it is
 confirmed, the same `predict` without `--amount` puts those tokens to work.
 
-Long predictions are cut into several transactions, about 5 items each. They are independent:
-if a later one fails, the earlier ones stand. Run `positions`, then `predict` again with the
-same estimates and no `--amount`.
+Long predictions are cut into several transactions, about 5 items each. The first one also
+turns the money into item tokens (and spends the credits), so the others need it to succeed
+first. If a later one fails, the earlier ones stand. Run `positions`, then `predict` again
+with the same estimates and no `--amount`.
 
 ## Trade wallet
 
@@ -102,7 +103,7 @@ if it differs. None is upgradeable.
 
 | It says | Do |
 |---|---|
-| no longer what the user approved | The market or a balance moved. Run the review again, show it, ask again |
+| no longer what the user approved | The market or a balance moved, or the wallet sent a transaction. Run the review again, show it, ask again |
 | the approved review expired | Same |
 | holds …; this needs … | Add money, lower the amount, or pay in the other currency (`--pay xdai`). The user decides |
 | the amount is too small | A larger amount, only if the user wants it |
@@ -113,5 +114,10 @@ if it differs. None is upgradeable.
 | no second node answered / does not confirm the session | Try again in a minute |
 | its two pools disagree | Someone moved one price. Wait, or leave that item out |
 | pools are empty but still hold an old price | Adding liquidity: start at that price if the creator wants it, else use the app |
+| holds no money (or less than 1% of what this adds) but keeps the price | Anyone can set that price for next to nothing. Use the app, or leave the item out with `--item-amount '#N=0'` |
+| pools hold less than 1% of what this adds | Their price is not a market price: ask the creator for `--start`, as for a new item |
+| holds contract code | A Safe or smart account. Before signing, check that nothing went out from it since the review |
+| names that look the same | Two items cannot be told apart, by predictors or by answerers. Tell the user; do not predict on them |
+| breaks the question Reality.eth asks | The result may go to another item or be invalid. Tell the user; do not put money in |
 | answered too soon | Someone has to ask the question again on Reality.eth. Nothing to do here until then |
 | the code at … is not the one this skill was checked against | Wrong RPC, or the skill needs an update. Send nothing |
