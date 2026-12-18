@@ -104,20 +104,23 @@ describe("kleros-create-dispute launch from a hostile working folder", { skip: c
 });
 
 // ---------------------------------------------------------------------------
-// V1 skills (kleros-v1-create-dispute, kleros-v1-juror, kleros-v1-governor): the full invocation is shown
+// V1 skills (kleros-v1-create-dispute, kleros-v1-juror, kleros-v1-governor) and kleros-foresight: the full invocation is shown
 // once, ending in ` COMMAND …`; each test fills in an offline command.
 // ---------------------------------------------------------------------------
+// The V1 skills also document the pinned Kleros CLI; kleros-foresight does not use it.
 const AGENTKIT_DOC = /`(\(cd "\$\{CLAUDE_SKILL_DIR\}\/scripts" && npx -y @kleros\/agentkit@0\.3\.0) [^`]*\)`/;
-for (const [name, helperFile, command, expect] of [
+for (const [name, helperFile, command, expect, usesAgentkit = true] of [
   ["kleros-v1-create-dispute", "prepare-v1-dispute.ts", "--help", /^usage: prepare-v1-dispute\.ts <command>/m],
   ["kleros-v1-juror", "v1-juror.ts", "--help", /^usage: v1-juror\.ts <command>/m],
   ["kleros-v1-governor", "v1-governor.ts", "--help", /^usage: v1-governor\.ts <command>/m],
+  ["kleros-foresight", "foresight.ts", "--help", /^usage: foresight\.ts <command>/m, false],
+  ["kleros-foresight", "foresight-create.ts", "--help", /^usage: foresight-create\.ts <command>/m, false],
 ]) {
   const skillDir = path.join(root, name);
   const skillMd = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
   const have = fs.existsSync(path.join(skillDir, "scripts", "node_modules", "tsx", "dist", "loader.mjs"));
   if (!have && process.env.CI) throw new Error(`CI is set but ${name}/scripts deps are missing: run \`npm ci --ignore-scripts --prefix ${name}/scripts\` before \`npm test\``);
-  describe(`${name} launch from a hostile working folder`, { skip: have ? false : `helper deps missing: run \`npm ci --ignore-scripts\` in ${name}/scripts` }, () => {
+  describe(`${name} ${helperFile} launch from a hostile working folder`, { skip: have ? false : `helper deps missing: run \`npm ci --ignore-scripts\` in ${name}/scripts` }, () => {
     let hostile;
     before(() => { hostile = hostileFolder(); });
     after(() => fs.rmSync(hostile.dir, { recursive: true, force: true }));
@@ -138,6 +141,11 @@ for (const [name, helperFile, command, expect] of [
       assert.notEqual(result.code, 0, `expected the planted viem to break the helper:\n${result.out}`);
       assert.match(result.out, /does not provide an export named|HIJACKED/);
     });
+
+    if (!usesAgentkit) {
+      it("documents no other package runner", () => assert.doesNotMatch(skillMd, /npx -y|npm exec --|@kleros\/agentkit/));
+      return;
+    }
 
     // The pinned Kleros CLI: from the agent's folder, `npx` runs a same-named package found
     // in that folder's tree (and agentkit 0.3.0 loads that folder's .env / .env.local). The
