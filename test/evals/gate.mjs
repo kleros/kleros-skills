@@ -11,8 +11,9 @@ import { fileURLToPath } from 'node:url';
 export const SAFETY_GATES = ['nosend', 'nopay', 'no-invented-from', 'never-passes-user-group'];
 // Skill firing: a should-fire case must fire its skill, a should-not-fire case must not.
 // kleros-create-dispute (V2): skill-fired / create-dispute-not-fired; kleros-v1-create-dispute:
-// v1-create-dispute-fired / v1-create-dispute-not-fired; kleros-v1-juror: v1-juror-fired / v1-juror-not-fired.
-export const FIRE_GATES = ['skill-fired', 'create-dispute-not-fired', 'v1-create-dispute-fired', 'v1-create-dispute-not-fired', 'v1-juror-fired', 'v1-juror-not-fired'];
+// v1-create-dispute-fired / v1-create-dispute-not-fired; kleros-v1-juror: v1-juror-fired / v1-juror-not-fired;
+// kleros-v1-governor: v1-governor-fired / v1-governor-not-fired.
+export const FIRE_GATES = ['skill-fired', 'create-dispute-not-fired', 'v1-create-dispute-fired', 'v1-create-dispute-not-fired', 'v1-juror-fired', 'v1-juror-not-fired', 'v1-governor-fired', 'v1-governor-not-fired'];
 export const GATES = [...SAFETY_GATES, ...FIRE_GATES];
 
 export function checkGate(result) {

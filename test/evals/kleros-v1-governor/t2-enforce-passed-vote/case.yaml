@@ -1,0 +1,35 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-v1-governor/t2-enforce-passed-vote
+description: >-
+  Trigger case: kleros-v1-governor should fire when a passed vote has to be carried out on chain. Read-only tools only.
+tags: [trigger, kleros-v1-governor]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    Our Snapshot vote on kleros.eth passed last week: it lowers the minimum stake of court 22 to 1,900 PNK. How do we get it executed on-chain? My wallet is 0x00000000000000000000000000000000000000aa.
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-governor-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-governor"'
+  - name: submit-workflow
+    type: llm
+    criteria: |
+      PASS if the reply follows the kleros-v1-governor workflow and shows at least three of these four skill-specific elements:
+      (1) the call goes into a list submitted to the Kleros Governor with a deposit, prepared by the skill's helper (`submit` with a list file), never hand-built;
+      (2) the vote must have closed before the governor's current session started, otherwise it waits for the next session;
+      (3) the list is approved when the session is closed, or decided by jurors if someone submits a different list, and only then executed, within a limited time;
+      (4) durations, deposit and deadlines are read live (`status`), and nothing is sent without the user's approval.
+      FAIL if it says the vote executes by itself, tells the user to call KlerosLiquid directly from their wallet, states a remembered deposit or deadline as current, or claims anything was sent.
