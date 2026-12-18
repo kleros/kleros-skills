@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Helper dependencies: `viem` 2.58.10 in all four helpers (was 2.55.19; `kleros-ipfs-upload` was 2.57.16, range now `^2.58.10`). It brings `ws` 8.23.1, which fixes GHSA-37g9-w4hg-h9qr; no helper opens a WebSocket, so it was not reachable. The dispute and juror helpers now audit clean. `kleros-ipfs-upload` keeps only the zod advisory accepted in 2.5.0 (GHSA-mrhx-c7xc-m3w5), left to a separate change.
+
 ## [2.6.0] - 2026-12-04
 
 Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [kleros-v1-juror@v1.0.0] (new skill), [kleros-create-dispute@v1.2.0] (cwd-independent helper launch, exact-transaction approval, evidence deadline, SKILL.md back under budget), [kleros-ipfs-upload@v1.2.2] (hardened script launch). `kleros-curate` is unchanged.
