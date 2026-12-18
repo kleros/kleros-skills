@@ -6,7 +6,7 @@ Work style: telegraph; noun-phrases ok; drop filler/grammar; min tokens
 
 Claude Code plugin marketplace containing skills for the Kleros ecosystem. Each skill is a standalone markdown file (`SKILL.md`) inside its own directory, teaching AI agents how to interact with Kleros protocol components.
 
-Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence), `kleros-v1-create-dispute` (Kleros V1 disputes via ArbitrableProxy on Gnosis/Sepolia + evidence), `kleros-v1-juror` (Kleros V1 juror staking, commit, reveal, vote on Gnosis/Sepolia), `kleros-v1-governor` (Kleros Governor V1 sessions: check, submit, oppose, close, execute lists, appeal funding; Ethereum/Gnosis/Sepolia).
+Published: `kleros-ipfs-upload` (x402-paid IPFS uploads on Base mainnet), `kleros-curate` (Curate registries — Light Curate, Stake Curate, Scout), `kleros-create-dispute` (Kleros V2 disputes via DisputeResolver on Arbitrum One/Sepolia + evidence), `kleros-v1-create-dispute` (Kleros V1 disputes via ArbitrableProxy on Gnosis/Sepolia + evidence), `kleros-v1-juror` (Kleros V1 juror staking, commit, reveal, vote on Gnosis/Sepolia), `kleros-v1-governor` (Kleros Governor V1 sessions: check, submit, oppose, close, execute lists, appeal funding; Ethereum/Gnosis/Sepolia), `kleros-foresight` (Kleros Foresight predictions, sessions and liquidity on Gnosis).
 
 ## Commands
 
@@ -21,7 +21,7 @@ Run `update-digests` after editing any SKILL.md — it checks all digests and up
 
 No build step. No linting configured. The landing page is a static `index.html`.
 
-Scripts in `kleros-ipfs-upload/`, `kleros-create-dispute/`, `kleros-v1-create-dispute/`, `kleros-v1-juror/` and `kleros-v1-governor/` `scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. V1 skills run agentkit only as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)` (cwd or ancestor-project npx package resolution + agentkit cwd `.env` load = hijack; `scripts/` has its own `package.json`, so npm stops there); Node ≥22. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs. The hardened forms also bind commands the helpers *print* (receipt / next-step hints); after a launch change, grep `scripts/*.ts` and every doc (this file included) for the old form.
+Scripts in `kleros-ipfs-upload/`, `kleros-create-dispute/`, `kleros-v1-create-dispute/`, `kleros-v1-juror/`, `kleros-v1-governor/` and `kleros-foresight/` `scripts/` are TypeScript, each with own `package.json`, committed `package-lock.json`, and skill-owned empty `tsconfig.json`. Documented launch = `TSX_TSCONFIG_PATH=<scripts>/tsconfig.json node --import <scripts>/node_modules/tsx/dist/loader.mjs <helper>.ts` — never `npx`/`npm exec`/`.bin/tsx` (cwd `node_modules/.bin` on PATH + cwd `tsconfig.json` `paths` = hijack; `test/helper-launch.test.js`). Install `npm ci --ignore-scripts`. V1 skills run agentkit only as `(cd "${CLAUDE_SKILL_DIR}/scripts" && npx -y @kleros/agentkit@0.3.0 …)` (cwd or ancestor-project npx package resolution + agentkit cwd `.env` load = hijack; `scripts/` has its own `package.json`, so npm stops there); Node ≥22. Lockfiles are committed so payment / tx-building deps are reproducible; install with `npm ci`, bump deps deliberately (`npm update` + review), never via unlocked installs. The hardened forms also bind commands the helpers *print* (receipt / next-step hints); after a launch change, grep `scripts/*.ts` and every doc (this file included) for the old form.
 
 ## Claude Code setup
 
@@ -99,7 +99,7 @@ Tags use prefixed convention: `skillname@vX.Y.Z` (e.g. `kleros-ipfs-upload@v1.1.
 
 Each published skill lives in `skillname/SKILL.md` with YAML frontmatter (`name`, `description`). The `description` field is what Claude Code uses to decide when to trigger the skill — it must include both positive triggers and negative triggers (when NOT to use).
 
-**Size rule:** SKILL.md ≤ 20,000 chars (~5k tokens, the budget a host re-attaches after compaction); test-enforced for `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`, `kleros-v1-governor`. Overflow → `references/`. `kleros-ipfs-upload` is over (23.5k), not yet enforced.
+**Size rule:** SKILL.md ≤ 20,000 chars (~5k tokens, the budget a host re-attaches after compaction); test-enforced for `kleros-create-dispute`, `kleros-v1-create-dispute`, `kleros-v1-juror`, `kleros-v1-governor`, `kleros-foresight`. Overflow → `references/`. `kleros-ipfs-upload` is over (23.5k), not yet enforced.
 
 **YAML quoting rule:** Always wrap `description` values in double quotes. Unquoted colons and em dashes break GitHub's YAML parser even though Claude Code handles them fine.
 

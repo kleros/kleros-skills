@@ -9,7 +9,7 @@
     {
       "name": "kleros-skills",
       "source": "./",
-      "description": "Kleros ecosystem skills — V2 dispute creation, V1 dispute creation and juror staking/voting on Gnosis, the Kleros Governor, IPFS uploads via x402, and Curate registries.",
+      "description": "Kleros ecosystem skills — V2 dispute creation, V1 dispute creation and juror staking/voting on Gnosis, the Kleros Governor, Foresight predictions and sessions, IPFS uploads via x402, and Curate registries.",
       "author": { "name": "Kleros", "url": "https://kleros.io" }
     }
   ]
