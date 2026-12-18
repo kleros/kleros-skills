@@ -104,13 +104,14 @@ describe("kleros-create-dispute launch from a hostile working folder", { skip: c
 });
 
 // ---------------------------------------------------------------------------
-// V1 skills (kleros-v1-create-dispute, kleros-v1-juror): the full invocation is shown
+// V1 skills (kleros-v1-create-dispute, kleros-v1-juror, kleros-v1-governor): the full invocation is shown
 // once, ending in ` COMMAND …`; each test fills in an offline command.
 // ---------------------------------------------------------------------------
 const AGENTKIT_DOC = /`(\(cd "\$\{CLAUDE_SKILL_DIR\}\/scripts" && npx -y @kleros\/agentkit@0\.3\.0) [^`]*\)`/;
 for (const [name, helperFile, command, expect] of [
   ["kleros-v1-create-dispute", "prepare-v1-dispute.ts", "--help", /^usage: prepare-v1-dispute\.ts <command>/m],
   ["kleros-v1-juror", "v1-juror.ts", "--help", /^usage: v1-juror\.ts <command>/m],
+  ["kleros-v1-governor", "v1-governor.ts", "--help", /^usage: v1-governor\.ts <command>/m],
 ]) {
   const skillDir = path.join(root, name);
   const skillMd = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
