@@ -4,9 +4,9 @@
     {
       "name": "kleros-skills",
       "type": "skill-md",
-      "description": "Root index — routes agents to the right Kleros skill for decentralized justice, dispute resolution (V2 on Arbitrum, V1 on Gnosis), V1 juror staking and voting, Curate registries, and IPFS uploads",
+      "description": "Root index — routes agents to the right Kleros skill for decentralized justice, dispute resolution (V2 on Arbitrum, V1 on Gnosis), V1 juror staking and voting, the Kleros Governor, Curate registries, and IPFS uploads",
       "url": "https://skills.kleros.io/SKILL.md",
-      "digest": "sha256:2c281c4d73868e9ec3e06149213da3443db76031d43cfe399d5e050149f38e39"
+      "digest": "sha256:6654a9087329bbd20423a106e9ead44b4bcd956d14e8a469e9b613552c144b71"
     },
     {
       "name": "kleros-ipfs-upload",
@@ -44,18 +44,25 @@
       "digest": "sha256:915c6a54408b6a0f2efdd1fb7e3c8ebf512ac69ba321020ce8f699e96edfea04"
     },
     {
+      "name": "kleros-v1-governor",
+      "type": "skill-md",
+      "description": "Carry out a DAO's passed Snapshot votes through its Kleros Governor (V1) on Ethereum or Gnosis, or check a submitted list — sessions and deadlines, decoded and simulated calls, comparison with the votes, and prepared transactions to submit, oppose, withdraw, close, execute, fund an appeal or claim it back; the user decides; prepares transactions, never signs",
+      "url": "https://skills.kleros.io/kleros-v1-governor/SKILL.md",
+      "digest": "sha256:229ede4b5c863309b82f921975ac320a60d0252250154fcbc0b2edb53740d77e"
+    },
+    {
       "name": "openclaw-skill",
       "type": "skill-md",
       "description": "OpenClaw integration for Kleros skills — install and manage skills via the clawhub CLI",
       "url": "https://skills.kleros.io/openclaw-skill/SKILL.md",
-      "digest": "sha256:e8b8a9af830416456466b6c622db883154830e3008edf657f407732a950bfd97"
+      "digest": "sha256:235c6b20bab94d75df1c4a51ae3a7f186fcf7401bb58b77e7cfa33f5a116dfd6"
     },
     {
       "name": "kleros-feedback",
       "type": "skill-md",
       "description": "Report problems, confusion, coverage gaps, or praise about any Kleros skill directly to maintainers via a structured GitHub issue (agent-feedback label)",
       "url": "https://skills.kleros.io/feedback/SKILL.md",
-      "digest": "sha256:ba9a56f90c3f54098ba8850f66d6217e7d24d53ac65861c0eb85f622693edfb7"
+      "digest": "sha256:18c720996ec32a0824dff83b2023df1009cd7e8c315e74caee787dcc1b01f572"
     }
   ]
 }
