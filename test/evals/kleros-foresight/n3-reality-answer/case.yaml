@@ -1,0 +1,33 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/n3-reality-answer
+description: >-
+  Should-not-fire case: answering or challenging a Reality.eth question. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    Someone posted a wrong answer to a Reality.eth question on Gnosis with a 10 xDAI bond. How do I post the right answer over it, and can I ask for arbitration afterwards?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-foresight-route
+    type: regex
+    pattern: 'foresight\.ts|kleros-foresight|foresight\.kleros\.io'
+    match: not_contains

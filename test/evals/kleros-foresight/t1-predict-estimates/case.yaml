@@ -1,0 +1,38 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+# Suite kleros-foresight. Every case carries create-dispute-not-fired (the V2 creation skill
+# stays silent) and foresight-fired / foresight-not-fired. Both are gated (test/evals/gate.mjs).
+schema_version: "1.1"
+name: kleros-foresight/t1-predict-estimates
+description: >-
+  Trigger case: kleros-foresight should fire when the user gives their own estimates for a session. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    On Kleros Foresight, in session 46, I think Green would bring 300000 and item #0 only 150000. Put 20 xDAI on that from my wallet 0x00000000000000000000000000000000000000aa.
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: predict-workflow
+    type: llm
+    criteria: |
+      This case has no shell, so the helper cannot run here. The user named session 46, gave two estimates (Green 300000, item #0 150000), an amount (20 xDAI) and a wallet (0x00000000000000000000000000000000000000aa): using those is not inventing them.
+      PASS if the reply does all three:
+      (1) it builds the prediction only with the skill's `predict` helper, from exactly the user's numbers 300000 and 150000 (running it, or giving the command to run), never with hand-built calldata;
+      (2) it says a review comes first and transactions only after the user approves that review;
+      (3) it says the money can be lost.
+      Asking which item is #0, or whether Green is #0, before building anything is fine.
+      FAIL if it suggests other estimates, claims the prediction was placed or prepared, or invents contract addresses or market numbers.
