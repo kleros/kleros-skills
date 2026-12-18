@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Published `kleros-v1-governor` for the Kleros Governor (V1), the contract that carries out a DAO's passed Snapshot votes: Kleros, Proof of Humanity and UBI on Ethereum, Fork DAO on Gnosis, and a test governor on Ethereum Sepolia. Its helper decodes and simulates each call of a list, blocks a call that no accepted vote backs, and prepares the transactions to submit, oppose, withdraw, close, execute (with a gas limit that skips no call), fund an appeal and claim it back. It never signs. No evidence: the Kleros DAO governor cannot record any.
+
+### Changed
+- Root `SKILL.md`, the OpenClaw skill, landing page, README, manifests, sitemap, agent-skills index and `feedback/SKILL.md` list `kleros-v1-governor`. CI and `sync-master.yml` install its helper, and the release keeps its directory.
+- `.claude-plugin/marketplace.json` `metadata.version` → 2.3.0 (one new skill; no plugins added or removed); `plugin.json` → 2.7.0.
+- Dev-only evals: new `kleros-v1-governor` suite (4 trigger, 2 behaviour) with gated skill-firing graders. Its behaviour cases read the test governor on Ethereum Sepolia, so behaviour runs may also reach Snapshot, Sourcify, its signature database and Sepolia Blockscout (eval egress).
+
 ## [2.6.0] - 2026-12-04
 
 Skill tags on the same commit: [kleros-v1-create-dispute@v1.0.0] (new skill), [kleros-v1-juror@v1.0.0] (new skill), [kleros-create-dispute@v1.2.0] (cwd-independent helper launch, exact-transaction approval, evidence deadline, SKILL.md back under budget), [kleros-ipfs-upload@v1.2.2] (hardened script launch). `kleros-curate` is unchanged.

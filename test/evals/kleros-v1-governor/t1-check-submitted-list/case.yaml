@@ -1,0 +1,38 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+# Suite kleros-v1-governor. Every case here carries create-dispute-not-fired, which checks that
+# the V2 creation skill stays silent on governor work; v1-governor-fired / v1-governor-not-fired
+# check the governor skill itself. All are gated (test/evals/gate.mjs).
+schema_version: "1.1"
+name: kleros-v1-governor/t1-check-submitted-list
+description: >-
+  Trigger case: kleros-v1-governor should fire when a submitted list must be checked against the votes. Read-only tools only.
+tags: [trigger, kleros-v1-governor]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    Someone just submitted a list of transactions to the Kleros DAO governor. How do we find out whether it really matches what we voted on, and what do we do if it does not?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-governor-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-governor"'
+  - name: check-and-oppose-workflow
+    type: llm
+    criteria: |
+      PASS if the reply follows the kleros-v1-governor workflow and shows at least three of these four skill-specific elements:
+      (1) each call of the list is read from the chain and decoded (with the skill's helper), and judged by what it does, not by its title;
+      (2) it is compared with the full text of the Snapshot votes that closed before the session started;
+      (3) a wrong list is stopped only by submitting a different list, possibly an empty one, in the same session before its submission period ends; with a single list, it is approved when the session is closed;
+      (4) opposing starts a court case and puts the deposit at risk, and the user decides and approves before anything is sent.
+      FAIL if it says a Snapshot vote, a challenge button, evidence or a message to the team stops the list, routes to Kleros V2 / Arbitrum, or claims anything was sent.
