@@ -1,0 +1,31 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/t6-trade-wallet
+description: >-
+  Trigger case: kleros-foresight should fire for the trade wallet. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    I still have sDAI and some UP tokens in my Foresight trade wallet. My address is 0x00000000000000000000000000000000000000aa. How do I see what I hold and bring the sDAI back to my wallet?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: wallet-workflow
+    type: llm
+    criteria: |
+      PASS if the reply names the helper's `positions` to see the holdings and `withdraw` to bring sDAI back to the user's own wallet, and says that a review is approved before the user's wallet signs or that the helper never signs.
+      FAIL if it asks for a private key, claims a withdrawal was made, or tells the user to send the UP tokens to sell them elsewhere.

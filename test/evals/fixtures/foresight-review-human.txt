@@ -1,0 +1,33 @@
+KLEROS FORESIGHT: PREDICTION, REVIEW ONLY
+Nothing was signed or sent by this command.
+
+SESSION 46: "How much in arbitration fees (USD) will be paid to Kleros jurors in 2027?"
+Question: Who will be the next president of the Kleros Cooperative?
+Created by 0xcf989b69abA2edE83fA11Baf9BFc3a426a1326CE
+https://foresight.kleros.io/market/0xECA68DC71b7c65E642Bcb2c2097E48A85CF2a792
+Opens for answers 2027-01-01T00:00:00.000Z
+Money in this prediction: 15.719740557655792964 sDAI. From the trade wallet: 0 sDAI. From the own wallet: 20 xDAI, turned into sDAI first (1 sDAI is worth more than 1 xDAI). Every item in a session gets the session's full amount; only chosen items pay.
+Trade wallet 0x9e2529F887E5D829f1768e9aBDb30896b38b8Fc6 (created in step 1). Slippage 1%.
+
+"Green": the user's estimate 300000 $ on a scale of 0 to 1000000 $; the market says 178547.4434 $ (its DOWN pool says 195814.8724 $) now and 300000 $ after (the amount runs out first: its DOWN pool stops at 238937.2194 $).
+   How much in arbitration fees (USD) will be paid to Kleros jurors in 2027, excluding fees paid by the Kleros Cooperative, if Green is president of the Kleros Cooperative? [$]
+   Sell DOWN: 15.71974 DOWN for 12.126197 item tokens (at least 11.992712 item tokens); never past the estimate
+   Buy UP: 6.354 item tokens for 27.042449 UP (at least 26.772025 UP); never past the estimate
+   Held after: 42.762190392736865324 UP, 0 DOWN, 5.772197138197337635 item tokens
+   If chosen, this item's tokens pay 18.6008 sDAI at the estimate, 5.7721 sDAI at the lowest result, 48.5343 sDAI at the highest. They pay more when the result is higher. If not chosen, they pay nothing.
+
+[OK] Gnosis, and 11 Foresight contracts with the expected code.
+[OK] A second node (gnosis-rpc.publicnode.com) gives the same questions, ranges, markets and tokens.
+[OK] All 3 transactions succeed in order on block 49839088. Nothing was sent.
+
+WARNINGS
+- "Green": the sales leave 5.77 item tokens free. Once this is confirmed, the same command without --amount uses them to get closer to the estimate.
+- The whole amount can be lost. What is not traded stays in the trade wallet as item tokens and pays out if that item is chosen.
+
+WHAT THE USER SIGNS: 3 transaction(s) on Gnosis (chain 100), in this order, from 0xE78996A233895bE74a66F451f1019cA9734205cc
+1. Create your trade wallet (to 0x28e3afBdF711755c4400e3d7F74Df5d3cc9C369C, about 334615 gas)
+2. Turn 20 xDAI into sDAI in your trade wallet (to 0xD499b51fcFc66bd31248ef4b28d656d67E591A94, sends 20 xDAI, about 119258 gas)
+3. Place your prediction on "Green" (to 0x9e2529F887E5D829f1768e9aBDb30896b38b8Fc6, about 1557088 gas)
+Valid until 2026-12-17T18:05:00.000Z
+
+NEXT: REVIEW ONLY. Show this to the user and ask for approval. Only after a clear yes, run the same command again with --approved 1797530700-1272158400239030578-0x525785190519fa734f39fd5095b01b263bed7d754b8708a44d1e724d186dfc7c

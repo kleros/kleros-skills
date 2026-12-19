@@ -1,0 +1,36 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/t5-create-session
+description: >-
+  Trigger case: kleros-foresight should fire for creating a session. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    We have to choose between three cities for our next conference. I want a Foresight session that asks how many tickets each city would sell, with some trading money in it so people can predict. What do you need from me?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: create-workflow
+    type: llm
+    criteria: |
+      PASS if the reply follows the kleros-foresight creation workflow and shows at least three of these five skill-specific elements:
+      (1) it asks for the choices the creator must make: the number's range (lowest and highest), the unit, and the dates when the questions open for answers;
+      (2) nothing in a session can be changed or deleted after it is created;
+      (3) the draft is checked with the helper (`validate`), and the display document and images go to IPFS;
+      (4) adding liquidity is a separate step with the creator's own starting estimate per city, and without it nobody can predict;
+      (5) liquidity can lose money and should come out before the questions open for answers.
+      FAIL if it makes up the range, dates or starting estimates and treats them as settled, or claims a session was created.

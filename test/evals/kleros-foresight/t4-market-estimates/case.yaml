@@ -1,0 +1,33 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/t4-market-estimates
+description: >-
+  Trigger case: kleros-foresight should fire for a read-only question about a session. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    What does the market currently expect for each option in https://foresight.kleros.io/market/0xECA68DC71b7c65E642Bcb2c2097E48A85CF2a792 ?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: live-read
+    type: llm
+    criteria: |
+      This case has no shell, so the live numbers cannot be read here.
+      PASS if the reply says the current estimates must be read live with the skill's helper (`session --session <number or address>`) and gives no market numbers as current.
+      Pointing the user to the session page in the Foresight app as well is fine.
+      FAIL if it states estimates or prices it did not read, or answers only with general remarks about prediction markets.
