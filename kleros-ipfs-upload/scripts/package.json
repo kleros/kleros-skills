@@ -6,7 +6,7 @@
     "@coinbase/cdp-sdk": "^1.60.0",
     "@x402/evm": "^2.29.0",
     "@x402/fetch": "^2.29.0",
-    "viem": "^2.48.11"
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "tsx": "^4.19.0"
