@@ -34,6 +34,7 @@ Read https://skills.kleros.io/SKILL.md and follow it before interacting with Kle
 - **kleros-create-dispute** — Draft, validate, price, preflight, prepare, simulate, and confirm a standalone Kleros V2 dispute through DisputeResolver on Arbitrum One or Arbitrum Sepolia, with its policy uploaded through the Kleros IPFS gateway, then prepare evidence for it. Prepares transactions; the user's wallet signs.
 - **kleros-v1-create-dispute** — Validate, price, preflight, prepare, simulate, and confirm a standalone Kleros V1 (KlerosLiquid) dispute through ArbitrableProxy on Gnosis (production, fee in xDAI) or Ethereum Sepolia (test), with its MetaEvidence uploaded through the Kleros IPFS gateway, then prepare evidence for it keyed by the evidence group read from the chain. Prepares transactions; the user's wallet signs.
 - **kleros-v1-juror** — Stake and vote as a Kleros V1 juror on Gnosis or Sepolia: deployment checks, stake token (xPNK → stPNK wrap, Sepolia faucet), stake, drawn seats and deadlines, commit-reveal or open vote, an optional off-chain vote justification, receipts. Interaction only, never how to decide a case. Prepares and simulates; the juror's wallet signs.
+- **kleros-v1-governor** — Carry out a DAO's passed Snapshot votes through its Kleros Governor (V1), or check a submitted list: decoded and simulated calls next to the votes, then submit, oppose, withdraw, close, execute, fund an appeal or claim it back. Kleros, Proof of Humanity and UBI on Ethereum, Fork DAO on Gnosis, a test governor on Sepolia. Prepares; the user's wallet signs.
 
 ## Feedback
 
@@ -49,6 +50,7 @@ kleros-curate/              # Published skill — Curate token-curated registrie
 kleros-create-dispute/      # Published skill — standalone V2 dispute creation + evidence on Arbitrum One and Sepolia
 kleros-v1-create-dispute/   # Published skill — standalone V1 dispute creation + evidence on Gnosis and Sepolia
 kleros-v1-juror/            # Published skill — V1 juror staking, commit, reveal and vote on Gnosis and Sepolia
+kleros-v1-governor/         # Published skill — Kleros Governor (V1) on Ethereum, Gnosis and Sepolia
 openclaw-skill/             # OpenClaw-compatible skill package
 feedback/                   # Agent-to-maintainer feedback channel (kleros-feedback skill)
 .claude-plugin/             # Claude Code plugin manifest
@@ -64,6 +66,7 @@ npm ci --ignore-scripts --prefix kleros-create-dispute/scripts
 npm ci --ignore-scripts --prefix kleros-ipfs-upload/scripts
 npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts
 npm ci --ignore-scripts --prefix kleros-v1-juror/scripts
+npm ci --ignore-scripts --prefix kleros-v1-governor/scripts
 npm test
 ```
 

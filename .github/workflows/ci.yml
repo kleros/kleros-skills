@@ -44,6 +44,7 @@ jobs:
             kleros-ipfs-upload/scripts/package-lock.json
             kleros-v1-create-dispute/scripts/package-lock.json
             kleros-v1-juror/scripts/package-lock.json
+            kleros-v1-governor/scripts/package-lock.json
             test/evals/package-lock.json
 
       # Same installs as the release quality gate. --ignore-scripts: no
@@ -54,6 +55,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-ipfs-upload/scripts
           npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-v1-create-dispute/scripts
           npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-v1-juror/scripts
+          npm ci --ignore-scripts --no-audit --no-fund --prefix kleros-v1-governor/scripts
           npm ci --ignore-scripts --no-audit --no-fund --prefix test/evals
 
       - name: npm test

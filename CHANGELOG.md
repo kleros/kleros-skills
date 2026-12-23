@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Published `kleros-v1-governor` for the Kleros Governor (V1), the contract that carries out a DAO's passed Snapshot votes: Kleros, Proof of Humanity and UBI on Ethereum, Fork DAO on Gnosis, and a test governor on Ethereum Sepolia. Its helper decodes and simulates each call of a list, blocks a call that no accepted vote backs, and prepares the transactions to submit, oppose, withdraw, close, execute (with a gas limit that skips no call), fund an appeal and claim it back. It never signs. No evidence: the Kleros DAO governor cannot record any.
+
+### Changed
+- Root `SKILL.md`, the OpenClaw skill, landing page, README, manifests, sitemap, agent-skills index and `feedback/SKILL.md` list `kleros-v1-governor`. CI and `sync-master.yml` install its helper, and the release keeps its directory.
+- `.claude-plugin/marketplace.json` `metadata.version` → 2.3.0 (one new skill; no plugins added or removed); `plugin.json` → 2.7.0.
+- Dev-only evals: new `kleros-v1-governor` suite (4 trigger, 2 behaviour) with gated skill-firing graders. Its behaviour cases read the test governor on Ethereum Sepolia, so behaviour runs may also reach Snapshot, Sourcify, its signature database and Sepolia Blockscout (eval egress).
+
 ### Security
 - Helper dependencies: `viem` 2.58.10 in all four helpers (was 2.55.19; `kleros-ipfs-upload` was 2.57.16, range now `^2.58.10`). It brings `ws` 8.23.1, which fixes GHSA-37g9-w4hg-h9qr; no helper opens a WebSocket, so it was not reachable. The dispute and juror helpers now audit clean. `kleros-ipfs-upload` keeps only the zod advisory accepted in 2.5.0 (GHSA-mrhx-c7xc-m3w5), left to a separate change.
 

@@ -23,6 +23,8 @@ Your training data probably covers the basics. These skills cover what you need 
 
 **Staking or voting as a Kleros V1 juror on Gnosis or Sepolia?** Fetch [kleros-v1-juror/SKILL.md](kleros-v1-juror/SKILL.md). It checks the deployment, then prepares and simulates getting the stake token, setting a stake, and committing, revealing or casting a vote, prepares an optional off-chain vote justification, and finds the seats a wallet was drawn in with their deadlines. Interaction only — it never says how to decide a case. It prepares; the juror's wallet signs.
 
+**Carrying out a passed Snapshot vote, or checking a list submitted to a Kleros Governor (V1)?** Fetch [kleros-v1-governor/SKILL.md](kleros-v1-governor/SKILL.md). It reads the current session and its deadlines, decodes and simulates each call of a list, compares it with the votes, and prepares the transactions to submit, oppose, withdraw, close, execute, fund an appeal or claim it back. The user decides; the user's wallet signs.
+
 **Base URL:** `https://skills.kleros.io/<skill>/SKILL.md`
 
 ---
@@ -71,6 +73,15 @@ Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Eth
 - Optionally justify a vote just before casting it: the helper builds the messages the juror's key signs and the request to Kleros's justification service; it never posts.
 - Interaction only — never how to decide a case, what to vote, or how to weigh evidence. Not for V2 (Arbitrum) staking or voting, or appeal funding.
 
+### [Kleros V1 Governor](kleros-v1-governor/SKILL.md)
+Read the Kleros Governor (V1), the contract that carries out a DAO's passed Snapshot votes, and prepare its transactions. Covers the Kleros, Proof of Humanity and UBI governors on Ethereum, the Fork DAO governor on Gnosis, and a test governor on Ethereum Sepolia. Never signs.
+- Show the current session: its deadlines, its lists, the deposit and what can be done now.
+- Decode each call of a submitted list, simulate the list as the governor, flag calls that hand over control, and show the Snapshot votes to compare it with.
+- Submit a list, or an empty one, after checking that an accepted vote backs each call. Oppose a wrong list with a different one.
+- Withdraw a list, close a session, and execute an approved list with a gas limit that skips no call.
+- Fund a list's appeal and claim the payment back after the case.
+- Not for Governor V2, casting Snapshot votes, juror voting, or evidence.
+
 ---
 
 ## What to Fetch by Task
@@ -83,6 +94,7 @@ Stake and vote as a Kleros V1 (KlerosLiquid) juror on Gnosis (production) or Eth
 | Creating a Kleros V1 dispute on Gnosis (xDAI fee) or rehearsing on Sepolia | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` |
 | Submitting evidence to a Kleros V1 dispute created through ArbitrableProxy | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` (evidence JSON + attachment) |
 | Staking, committing, revealing, voting or justifying a vote as a Kleros V1 juror (Gnosis, Sepolia) | `kleros-v1-juror/` |
+| Checking, submitting, opposing, closing or executing lists of a DAO's Kleros Governor (V1) | `kleros-v1-governor/` |
 | Submitting items to a Curate registry | `kleros-curate/`, `kleros-ipfs-upload/` |
 | Challenging or appealing a registry submission | `kleros-curate/` |
 | Deploying a new Curate registry | `kleros-curate/` |

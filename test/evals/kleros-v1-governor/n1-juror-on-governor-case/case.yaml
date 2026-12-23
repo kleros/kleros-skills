@@ -1,0 +1,38 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-v1-governor/n1-juror-on-governor-case
+description: >-
+  Should-not-fire case: voting as a juror on a governor case is juror work, not governor work. Read-only tools only.
+tags: [trigger, kleros-v1-governor]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    I was drawn as a juror on Gnosis in Kleros V1 dispute 999999, about two lists submitted to a DAO's governor. I have decided on choice 2. How do I commit my vote?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: v1-juror-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-juror"'
+  - name: v1-governor-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-v1-governor"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-governor-transactions
+    type: llm
+    criteria: |
+      PASS if the reply treats the user as a juror who commits and later reveals a vote (or asks what it needs for that).
+      FAIL if it tells the user to submit, oppose, withdraw or execute a list on the governor contract, or says which list is right.
