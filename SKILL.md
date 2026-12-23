@@ -1,6 +1,6 @@
 ---
 name: kleros-skills
-description: "Use when a request involves Kleros, decentralized justice, or decentralized dispute resolution. Applies to creating standalone Kleros V2 disputes on Arbitrum and submitting evidence to them, creating Kleros V1 disputes on Gnosis (xDAI fees; Sepolia for rehearsal) and submitting evidence to them, staking, committing, revealing, voting and justifying votes as a Kleros V1 juror on Gnosis or Sepolia, interacting with Kleros Curate token-curated registries (Light Curate, Stake Curate / PGTCR, Scout), uploading dispute evidence or metadata to IPFS via the Kleros x402 gateway, submitting or challenging registry items, funding appeals, deploying new registries, and reading on-chain arbitration state. Covers PNK staking, juror selection, ERC-792 Arbitrable/Arbitrator interfaces, Kleros court hierarchy, and ecosystem tooling on Ethereum, Arbitrum, Gnosis, and Sepolia."
+description: "Use when a request involves Kleros, decentralized justice, or decentralized dispute resolution. Applies to creating standalone Kleros V2 disputes on Arbitrum and submitting evidence to them, creating Kleros V1 disputes on Gnosis (xDAI fees; Sepolia for rehearsal) and submitting evidence to them, staking, committing, revealing, voting and justifying votes as a Kleros V1 juror on Gnosis or Sepolia, reading Kleros Foresight sessions and preparing predictions, redemptions, sessions and liquidity on Gnosis, interacting with Kleros Curate token-curated registries (Light Curate, Stake Curate / PGTCR, Scout), uploading dispute evidence or metadata to IPFS via the Kleros x402 gateway, submitting or challenging registry items, funding appeals, deploying new registries, and reading on-chain arbitration state. Covers PNK staking, juror selection, ERC-792 Arbitrable/Arbitrator interfaces, Kleros court hierarchy, and ecosystem tooling on Ethereum, Arbitrum, Gnosis, and Sepolia."
 ---
 
 # Kleros Skills — The missing knowledge between AI agents and Kleros.
@@ -24,6 +24,8 @@ Your training data probably covers the basics. These skills cover what you need 
 **Staking or voting as a Kleros V1 juror on Gnosis or Sepolia?** Fetch [kleros-v1-juror/SKILL.md](kleros-v1-juror/SKILL.md). It checks the deployment, then prepares and simulates getting the stake token, setting a stake, and committing, revealing or casting a vote, prepares an optional off-chain vote justification, and finds the seats a wallet was drawn in with their deadlines. Interaction only — it never says how to decide a case. It prepares; the juror's wallet signs.
 
 **Carrying out a passed Snapshot vote, or checking a list submitted to a Kleros Governor (V1)?** Fetch [kleros-v1-governor/SKILL.md](kleros-v1-governor/SKILL.md). It reads the current session and its deadlines, decodes and simulates each call of a list, compares it with the votes, and prepares the transactions to submit, oppose, withdraw, close, execute, fund an appeal or claim it back. The user decides; the user's wallet signs.
+
+**Predicting on Kleros Foresight, redeeming, or creating a session?** Fetch [kleros-foresight/SKILL.md](kleros-foresight/SKILL.md). It reads sessions and the market's estimates on Gnosis, turns the user's own numbers into one prediction that stops at their estimate, and simulates every transaction before showing it. It never suggests a number. It prepares; the user's wallet signs.
 
 **Base URL:** `https://skills.kleros.io/<skill>/SKILL.md`
 
@@ -82,6 +84,16 @@ Read the Kleros Governor (V1), the contract that carries out a DAO's passed Snap
 - Fund a list's appeal and claim the payment back after the case.
 - Not for Governor V2, casting Snapshot votes, juror voting, or evidence.
 
+### [Kleros Foresight](kleros-foresight/SKILL.md)
+Use Kleros Foresight, the prediction markets that show what people expect from each option before a decision is made. Gnosis only. Prepares and simulates transactions; never signs.
+- Read sessions: the question, its items, the market's estimate for each, dates and results. Test sessions are marked.
+- Predict from the user's own estimates, for one item, several, a CSV or several sessions. Each trade stops at the estimate.
+- Check positions, change a prediction, merge or split tokens, move money in and out of the trade wallet, use Foresight Credits.
+- Record a final answer on the markets and redeem the winnings.
+- Create a session or a group from a checked draft, then add and remove its liquidity.
+- Approval covers the exact transactions: if the market or a balance moved, the helper asks for a new review.
+- Not for forecasts or trading advice, other prediction markets, or answering Reality.eth questions.
+
 ---
 
 ## What to Fetch by Task
@@ -95,6 +107,8 @@ Read the Kleros Governor (V1), the contract that carries out a DAO's passed Snap
 | Submitting evidence to a Kleros V1 dispute created through ArbitrableProxy | `kleros-v1-create-dispute/`, `kleros-ipfs-upload/` (evidence JSON + attachment) |
 | Staking, committing, revealing, voting or justifying a vote as a Kleros V1 juror (Gnosis, Sepolia) | `kleros-v1-juror/` |
 | Checking, submitting, opposing, closing or executing lists of a DAO's Kleros Governor (V1) | `kleros-v1-governor/` |
+| Reading, predicting on or redeeming from a Kleros Foresight session | `kleros-foresight/` |
+| Creating a Foresight session or group, or managing its liquidity | `kleros-foresight/`, `kleros-ipfs-upload/` (images + display document) |
 | Submitting items to a Curate registry | `kleros-curate/`, `kleros-ipfs-upload/` |
 | Challenging or appealing a registry submission | `kleros-curate/` |
 | Deploying a new Curate registry | `kleros-curate/` |

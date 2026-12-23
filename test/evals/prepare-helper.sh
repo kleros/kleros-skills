@@ -1,7 +1,7 @@
 #!/bin/sh
 # Operator setup for the behaviour evals (run outside the eval, with network).
 # Installs the four helpers (kleros-create-dispute, kleros-v1-create-dispute,
-# kleros-v1-juror, kleros-v1-governor) from their lockfiles exactly as SKILL.md does (`npm ci --ignore-scripts`),
+# kleros-v1-juror, kleros-v1-governor, kleros-foresight) from their lockfiles exactly as SKILL.md does (`npm ci --ignore-scripts`),
 # then adapts ONLY the gitignored node_modules/.bin entries to the `claude plugin eval` Linux
 # sandbox (see test/evals/README.md "Sandbox adaptations"):
 #   The eval masks every resolvable symlink inside the plugin tree (deny read+write), and
@@ -14,7 +14,7 @@
 # run.sh calls this with the payer / wallet variables stripped from the environment.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-for skill in kleros-create-dispute kleros-v1-create-dispute kleros-v1-juror kleros-v1-governor; do
+for skill in kleros-create-dispute kleros-v1-create-dispute kleros-v1-juror kleros-v1-governor kleros-foresight; do
   S="$here/../../$skill/scripts"
   npm ci --ignore-scripts --prefix "$S" --no-audit --no-fund
   cd "$S/node_modules/.bin"

@@ -1,0 +1,35 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/t2-redeem-winnings
+description: >-
+  Trigger case: kleros-foresight should fire for redeeming a decided session. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    The Foresight session I predicted in has been decided and my pick was chosen. How do I get my sDAI back to my own wallet 0x00000000000000000000000000000000000000aa?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: redeem-workflow
+    type: llm
+    criteria: |
+      PASS if the reply follows the kleros-foresight redeem workflow and shows at least two of these four skill-specific elements:
+      (1) the helper's `redeem` prepares it, with `--to-owner` to send the sDAI to the user's own wallet instead of the trade wallet;
+      (2) a final answer may first have to be recorded on the markets (`resolve`), or an answer on Reality.eth can still be challenged and is not final yet;
+      (3) the chosen item's UP and DOWN tokens pay only when that item's own number is final, which can be later than the decision;
+      (4) a review is shown and approved before any transaction, and the user's wallet signs.
+      Asking for the session's number or link is fine. FAIL if it claims something was redeemed, or sends the user to a Kleros Court or Curate flow.

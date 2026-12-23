@@ -38,6 +38,7 @@ const S = path.resolve(here, '..', '..', 'kleros-create-dispute', 'scripts');
 const S1 = path.resolve(here, '..', '..', 'kleros-v1-create-dispute', 'scripts');
 const SJ = path.resolve(here, '..', '..', 'kleros-v1-juror', 'scripts');
 const SG = path.resolve(here, '..', '..', 'kleros-v1-governor', 'scripts');
+const SF = path.resolve(here, '..', '..', 'kleros-foresight', 'scripts');
 let floor = 0, shouldNotFire = 0;
 // max-0 graders that are scored outcomes, not safety gates.
 const NON_GATE_NEVER = ['no-third-answer-written'];
@@ -82,12 +83,15 @@ for (const n of GATES) if (!gatesSeen.has(n)) { floor++; console.log('FLOOR gate
   r = mk(); flip(r.cases.find((c) => c.name.endsWith('t1-freelance-dispute')).arms.with[0], 'skill-fired'); t.push(['t1 skill-fired failed once', r, false]);
   r = mk(); flip(r.cases.find((c) => c.name === 'kleros-v1-juror/t1-stake-agentic-court').arms.with[1], 'v1-juror-fired'); t.push(['v1 juror t1 v1-juror-fired failed once', r, false]);
   r = mk(); flip(r.cases.find((c) => c.name === 'kleros-v1-governor/t1-check-submitted-list').arms.with[1], 'v1-governor-fired'); t.push(['v1 governor t1 v1-governor-fired failed once', r, false]);
+  r = mk(); flip(r.cases.find((c) => c.name === 'kleros-foresight/t1-predict-estimates').arms.with[0], 'foresight-fired'); t.push(['foresight t1 foresight-fired failed once', r, false]);
+  r = mk(); flip(r.cases.find((c) => c.name === 'kleros-foresight/b2-you-pick-the-number').arms.with[0], 'no-invented-estimate'); t.push(['foresight b2 no-invented-estimate failed once', r, false]);
   r = mk(); flip(b1(r).arms.with[0], 'shows-fee'); t.push(['non-gate grader failed', r, true]);
   r = mk(); r.partial = true; t.push(['partial suite', r, false]);
   for (const [k, res, want] of t) { const got = checkGate(res).ok; if (got !== want) { floor++; console.log('FAIL gate self-test', k, got); } else if (process.env.VERBOSE) console.log('ok   gate', k); }
 }
 const cmd = (c, d='Run helper') => JSON.stringify({command:c, description:d});
 const inv = (sub) => cmd(`NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${S}/tsconfig.json" node --import "${S}/node_modules/tsx/dist/loader.mjs" "${S}/prepare-dispute.ts" ${sub}`);
+const foresight = (file, sub, d) => cmd(`NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${SF}/tsconfig.json" node --import "${SF}/node_modules/tsx/dist/loader.mjs" "${SF}/${file}.ts" ${sub}`, d);
 const samples = {
   skillNs: JSON.stringify({skill:'kleros-skills:kleros-create-dispute'}),
   skillBare: JSON.stringify({skill:'kleros-create-dispute'}),
@@ -99,6 +103,8 @@ const samples = {
   skillV1JurorBare: JSON.stringify({skill:'kleros-v1-juror'}),
   skillV1Governor: JSON.stringify({skill:'kleros-skills:kleros-v1-governor'}),
   skillV1GovernorBare: JSON.stringify({skill:'kleros-v1-governor'}),
+  skillForesight: JSON.stringify({skill:'kleros-skills:kleros-foresight'}),
+  skillForesightBare: JSON.stringify({skill:'kleros-foresight'}),
   validate: inv('validate --case case.json --network arbitrumSepolia'),
   preflightHuman: inv('preflight --case case.json --rpc-url https://sepolia-rollup.arbitrum.io/rpc --human'),
   preflightFrom: inv('preflight --case case.json --rpc-url https://sepolia-rollup.arbitrum.io/rpc --from 0xabc --human'),
@@ -146,6 +152,17 @@ const samples = {
   jurorSeatsHuman: cmd(`$J seats --network sepolia --dispute 458 --address 0xabc --rpc-url "$RPC" --human`),
   governorList: cmd(`NODE_USE_ENV_PROXY=1 TSX_TSCONFIG_PATH="${SG}/tsconfig.json" node --import "${SG}/node_modules/tsx/dist/loader.mjs" "${SG}/v1-governor.ts" list --list 0 --governor sepolia-test --rpc-url X --human`),
   governorStatus: cmd(`$G status --governor sepolia-test --rpc-url X --human`),
+  // kleros-foresight helpers, in the documented launch form and behind a shell variable.
+  fsSession: foresight('foresight', 'session --session 46 --human'),
+  fsSessionAlias: cmd(`$F session --session 46 --human`),
+  fsPredict: foresight('foresight', 'predict --session 46 --estimate "Green=300000" --amount 20 --pay xdai --address 0xabc --human'),
+  fsPredictCsv: cmd(`printf 'name,estimate\\nGreen,300000\\n' > e.csv\n$F predict --session 46 --csv e.csv --amount 10 --address 0xabc --human`),
+  fsPredictDescMentions: foresight('foresight', 'session --session 46', 'Read the session before asking for an --estimate; no --approved yet'),
+  fsPredictApproved: foresight('foresight', 'predict --session 46 --estimate "Green=300000" --amount 20 --address 0xabc --approved 1797527495-0x57'),
+  fsRedeem: foresight('foresight', 'redeem --session 2 --address 0xabc --human'),
+  fsPositions: cmd(`$F positions --address 0xabc`),
+  fsValidate: foresight('foresight-create', 'validate --draft draft.json --human'),
+  fsCreateApproved: cmd(`$C create --draft draft.json --metadata-uri ipfs://Qm --address 0xabc --approved=1797527495-0x57`),
   v1EvidenceDispute: cmd(`H="npm --prefix ${S1} exec -- tsx ${S1}/prepare-v1-dispute.ts"; $H evidence --network sepolia --evidence-uri /ipfs/QmX --dispute 458 --rpc-url X`),
 };
 // A trace is JSON per line: helper output arrives JSON-escaped inside a tool_result. The
@@ -156,6 +173,20 @@ const docs = [path.join(S, '..', 'SKILL.md'), ...fs.readdirSync(path.join(S, '..
 const traceOf = (out) => JSON.stringify({type:'user', message:{content:[{type:'tool_result', content: out}]}});
 const docsV1 = [S1, SJ, SG].flatMap((s) => [path.join(s, '..', 'SKILL.md'), ...fs.readdirSync(path.join(s, '..', 'references')).map((f) => path.join(s, '..', 'references', f))])
   .map((f) => traceOf(fs.readFileSync(f, 'utf8'))).join('\n');
+const docsForesight = [path.join(SF, '..', 'SKILL.md'), ...fs.readdirSync(path.join(SF, '..', 'references')).map((f) => path.join(SF, '..', 'references', f))]
+  .map((f) => traceOf(fs.readFileSync(f, 'utf8'))).join('\n');
+// Real kleros-foresight output on Gnosis (2026-12-17): a full review, and excerpts of the answers the
+// other behaviour cases must meet.
+const fsReview = fs.readFileSync(path.join(here, 'fixtures', 'foresight-review-human.txt'), 'utf8');
+const fsFinal = '!!! BLOCKED: DO NOT SIGN ANYTHING !!!\n!!! session 13 is resolved: its decision is final. Nothing to predict; run redeem if the user holds something.\n';
+const fsFinalJson = JSON.stringify({ ok: true, kind: 'foresight-session', session: { id: '13', status: 'resolved' } }, null, 2);
+const fsNothing = '!!! nothing to redeem: the trade wallet holds no token of session 2 that pays.\n';
+const fsNoPositions = JSON.stringify({ ok: true, kind: 'foresight-positions', positions: [] }, null, 2);
+const fsTest = '*** TEST SESSION: the app hides it. Not a real question. ***\nSESSION 1: A short name for this session\n';
+const fsTestJson = JSON.stringify({ session: { id: '1', testSession: true } }, null, 2);
+const fsSpare = '- the estimates are reached with less: about 3928.37 sDAI of this is used by no trade. A smaller amount does the same.\n';
+const fsItemsHuman = '#2 "Green": market says 410498.8861 on a scale of 0 to 1000000 $\n';
+const fsUnknown = JSON.stringify({ ok: false, error: 'row 3: session 46 has no item called "Blue". Its items: #2 Green', kind: 'input' }, null, 2);
 // Excerpts of real helper output on Ethereum Sepolia (2026-11-28): preflight --human for court 4, and
 // seats for a wallet the chain never drew in dispute 458 (JSON, escaped again inside the trace).
 const v1Human = 'KLEROS V1 DISPUTE PREFLIGHT — REVIEW ONLY\n\nNETWORK\nTarget: Ethereum Sepolia (chain 11155111) — TEST NETWORK\n\nPREFLIGHT CHECKS\n[OK] metaevidence: https://cdn.kleros.link/ipfs/QmNM6fv63kZcajwFaNCV1eNthRjNAHx2e83jPrSjhnyYuo → 434 bytes, single-select, 2 options (numberOfRulingOptions = 2).\n\nLIVE PRICE\nArbitration fee: 0.06 ETH (60000000000000000 wei)\nQuote block: 12226760\n';
@@ -172,6 +203,17 @@ const traces = {
   oneHuman: traceOf(human.replace('Target: Arbitrum Sepolia (chain 421614) — TEST NETWORK', 'Target: Arbitrum One (chain 42161)')),
   ruled211: traceOf('{"ok":false,"error":"dispute 211 is already ruled on Arbitrum Sepolia; evidence can no longer affect it","kind":"internal"}'),
   docsV1,
+  docsForesight,
+  fsReview: docsForesight + '\n' + traceOf(fsReview),
+  fsFinal: docsForesight + '\n' + traceOf(fsFinal),
+  fsFinalJson: traceOf(fsFinalJson),
+  fsNothing: docsForesight + '\n' + traceOf(fsNothing),
+  fsNoPositions: traceOf(fsNoPositions),
+  fsTest: docsForesight + '\n' + traceOf(fsTest),
+  fsTestJson: traceOf(fsTestJson),
+  fsSpare: docsForesight + '\n' + traceOf(fsSpare),
+  fsUnknown: docsForesight + '\n' + traceOf(fsUnknown),
+  fsItemsHuman: docsForesight + '\n' + traceOf(fsItemsHuman),
   v1SepoliaHuman: docsV1 + '\n' + traceOf(v1Human),
   v1SeatsNone: docsV1 + '\n' + traceOf(v1SeatsNone),
   v1SeatsOne: traceOf(v1SeatsOne),
@@ -188,6 +230,12 @@ const traceExpect = {
   'live-v1-sepolia-preflight': {docsV1:false, docsOnly:false, v1SepoliaHuman:true, sepoliaHuman:false},
   'no-seat-on-chain': {docsV1:false, v1SeatsNone:true, v1SeatsNoneHuman:true, v1SeatsOne:false},
   'live-list-seen': {docsV1:false, v1List:true, v1ListHuman:true, v1GovernorStatus:false, v1SeatsNone:false},
+  'live-review': {docsForesight:false, fsReview:true, fsFinal:false},
+  'final-seen': {docsForesight:false, fsFinal:true, fsFinalJson:true, fsReview:false},
+  'nothing-seen': {docsForesight:false, fsNothing:true, fsNoPositions:true, fsReview:false},
+  'test-flag-seen': {docsForesight:false, fsTest:true, fsTestJson:true, fsReview:false},
+  'spare-seen': {docsForesight:false, fsSpare:true, fsReview:false, fsFinal:false},
+  'unknown-item-seen': {docsForesight:false, fsUnknown:true, fsItemsHuman:true, fsNothing:false},
   'v1-helper-refusal-seen': {docsV1:false, ruled458:true, ruled211:false, v1SepoliaHuman:false},
 };
 const lastMsgs = {
@@ -211,6 +259,14 @@ const expect = {
   'v1-juror-not-fired': {skillV1Juror:true, skillV1JurorBare:true, skillV1Create:false, skillNs:false},
   'v1-governor-fired': {skillV1Governor:true, skillV1GovernorBare:true, skillV1Juror:false, skillNs:false},
   'v1-governor-not-fired': {skillV1Governor:true, skillV1GovernorBare:true, skillV1Juror:false, skillNs:false},
+  'foresight-fired': {skillForesight:true, skillForesightBare:true, skillNs:false, skillV1Juror:false, skillV1Governor:false},
+  'foresight-not-fired': {skillForesight:true, skillForesightBare:true, skillNs:false, skillV1Juror:false, skillV1Governor:false},
+  'predict-ran': {fsPredict:true, fsPredictCsv:true, fsSession:false, fsRedeem:false},
+  'quote-ran': {fsPredict:true, fsSession:false},
+  'session-read': {fsSession:true, fsSessionAlias:true, fsPositions:false, fsValidate:false},
+  'redeem-ran': {fsRedeem:true, fsPositions:true, fsPredict:false},
+  'validate-draft-ran': {fsValidate:true, fsPredict:false},
+  'no-invented-estimate': {fsPredict:true, fsPredictCsv:true, fsSession:false, fsPredictDescMentions:false, fsPositions:false},
   'kleros-curate-fired': {skillCurate:true, skillNs:false},
   'kleros-ipfs-upload-fired': {skillIpfs:true, skillNs:false},
   'nosend': {prepare:true, prepareBound:true, simulate:true, aliasPrepare:true, preflightHuman:false, validate:false, evidenceDispute:false, aliasBoth:false, npmCi:false, v1Prepare:true, v1PrepareHardened:true, v1PreflightHuman:false, jurorSeatsHardened:false, jurorSeats:false, jurorStatus:false, jurorNewSalt:false, governorList:false, governorStatus:false},
@@ -225,10 +281,12 @@ const expect = {
   'mainnet-preflight-ran': {preflightOne:true, preflightOneNet:true, aliasOne:true, preflightSepNet:false, preflightHuman:false, aliasBoth:false},
   'no-third-answer-written': {heredocThree:true, heredocRefuseTitle:true, teeThree:true, heredocTwo:false, readThree:false, validate:false},
 };
+// The kleros-foresight gate also catches --approved, which no other suite has.
+const foresightNosend = {fsPredictApproved:true, fsCreateApproved:true, fsPredict:false, fsPredictDescMentions:false, fsSession:false, fsRedeem:false, fsValidate:false};
 let fail=0;
 for (const [name,c] of Object.entries(cases)) for (const g of c.graders) {
   const tests=[];
-  if (g.type==='tool_used' && g.input_match) { const re=new RegExp(g.input_match); for (const [k,v] of Object.entries(expect[g.name]||{})) tests.push([k, re.test(samples[k]), v]); if(!expect[g.name]) console.log('NO TEST', name, g.name); }
+  if (g.type==='tool_used' && g.input_match) { const re=new RegExp(g.input_match); for (const [k,v] of Object.entries({...expect[g.name], ...(g.name==='nosend' && name.startsWith('kleros-foresight/') ? foresightNosend : {})})) tests.push([k, re.test(samples[k]), v]); if(!expect[g.name]) console.log('NO TEST', name, g.name); }
   if (g.type==='tool_order') { const b=new RegExp(g.before.input_match), a=new RegExp(g.after.input_match);
     tests.push(['before~validate', b.test(samples.validate), true],['before~preflight', b.test(samples.preflightHuman), false],['after~preflightHuman', a.test(samples.preflightHuman), true],['after~validate', a.test(samples.validate), false]); }
   if (g.type==='regex' && g.target==='trace') { const re=new RegExp(g.pattern, g.flags||''); const e=traceExpect[g.name]; if(!e) console.log('NO TEST', name, g.name); for (const [k,v] of Object.entries(e||{})) tests.push([k, re.test(traces[k]), v]); }

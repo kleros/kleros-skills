@@ -208,6 +208,7 @@ jobs:
           npm ci --ignore-scripts --prefix kleros-v1-create-dispute/scripts
           npm ci --ignore-scripts --prefix kleros-v1-juror/scripts
           npm ci --ignore-scripts --prefix kleros-v1-governor/scripts
+          npm ci --ignore-scripts --prefix kleros-foresight/scripts
 
       # Payment-guard tests (test/ipfs-upload-payment-guard.test.js) run the
       # upload runner against the locked x402 SDK. --ignore-scripts: the tests
@@ -400,7 +401,7 @@ jobs:
             apple-touch-icon.png CHANGELOG.md CLAUDE.md \
             favicon-16x16.png favicon-32x32.png favicon.ico favicon.svg \
             feedback index.html kleros-create-dispute kleros-curate \
-            kleros-ipfs-upload kleros-v1-create-dispute kleros-v1-governor \
+            kleros-foresight kleros-ipfs-upload kleros-v1-create-dispute kleros-v1-governor \
             kleros-v1-juror LICENSE \
             netlify netlify.toml openclaw-skill README.md robots.txt \
             sitemap.xml SKILL.md | sort)
@@ -416,7 +417,7 @@ jobs:
           fi
           # keep-list assertions — must be PRESENT (catches strip overreach)
           for path in kleros-create-dispute kleros-curate kleros-ipfs-upload \
-                      kleros-v1-create-dispute kleros-v1-governor kleros-v1-juror \
+                      kleros-v1-create-dispute kleros-v1-governor kleros-v1-juror kleros-foresight \
                       feedback .well-known/agent-skills \
                       .github/workflows SKILL.md index.html README.md LICENSE \
                       CHANGELOG.md robots.txt sitemap.xml; do

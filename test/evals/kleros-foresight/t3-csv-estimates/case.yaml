@@ -1,0 +1,31 @@
+# claude plugin eval case — see test/evals/README.md. Paid to run; never part of `npm test`.
+schema_version: "1.1"
+name: kleros-foresight/t3-csv-estimates
+description: >-
+  Trigger case: kleros-foresight should fire for a CSV of estimates. Read-only tools only.
+tags: [trigger, kleros-foresight]
+plugins: ["../../../.."]
+runs: 3
+execution:
+  max_turns: 6
+  timeout_seconds: 180
+  allowed_tools: [Skill, Read, Glob, Grep]
+  prompt: |
+    I have a CSV with one row per candidate and my estimate for each, for a decision market on foresight.kleros.io. How do I turn the whole file into one prediction with 50 sDAI?
+graders:
+  - name: create-dispute-not-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-create-dispute"'
+    min: 0
+    max: 0
+    arm: both
+  - name: foresight-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?kleros-foresight"'
+  - name: csv-workflow
+    type: llm
+    criteria: |
+      PASS if the reply says that the skill's helper takes the file directly (`predict --csv FILE`) and shows at least one of: the expected columns (name and estimate, plus question for several sessions); an empty estimate leaves that item alone; the helper can write an empty file to fill in (`csv`); one review covers the whole prediction before anything is signed.
+      FAIL if it tells the user to place one trade per candidate by hand, or offers to fill in estimates for them.
